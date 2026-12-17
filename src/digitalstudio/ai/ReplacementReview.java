@@ -27,10 +27,12 @@ final class ReplacementReview extends DialogWrapper {
         diff = DiffManager.getInstance().createRequestPanel(target.project, getDisposable(), null);
         diff.getComponent().setPreferredSize(new Dimension(820, 420));
         DiffContentFactory factory = DiffContentFactory.getInstance();
-        SimpleDiffRequest request = new SimpleDiffRequest("Selected text",
-                factory.create(target.project, target.text, target.file.getFileType()),
-                factory.create(target.project, replacement, target.file.getFileType()),
-                "Original selection", "Proposed replacement");
+        String originalFile = target.document.getText();
+        String proposedFile = target.replacementInFile(originalFile, replacement);
+        SimpleDiffRequest request = new SimpleDiffRequest(target.file.getName(),
+                factory.create(target.project, originalFile, target.file.getFileType()),
+                factory.create(target.project, proposedFile, target.file.getFileType()),
+                "Current file", "Proposed file");
         request.putUserData(DiffUserDataKeys.FORCE_READ_ONLY, true);
         diff.setRequest(request);
         init();
