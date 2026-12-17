@@ -27,19 +27,20 @@ final class AssistantPanel extends JPanel {
     private final JPasswordField apiKey = new JPasswordField();
     private final JButton send = new JButton("Send to model");
     private final JButton preview = new JButton("Preview (offline)");
-    private final JButton requestEdit = new JButton("Suggest edit");
+    private final JButton requestEdit = new JButton("Suggest improvement");
     private final JButton review = new JButton("Review diff");
     private SelectionTarget target;
     private String proposedReplacement;
     private boolean requestPending;
-    private final JLabel selectionStatus = new JLabel("Select code in the editor and use Send Selection to DigitalStudio AI.");
+    private final JLabel selectionStatus = new JLabel("Use the editor or Project context menu.");
+    private final JCheckBox openReview = new JCheckBox("Open diff when ready", true);
 
     AssistantPanel() {
         super(new BorderLayout(0, 8));
         setBorder(new EmptyBorder(10, 10, 10, 10));
         JPanel fields = new JPanel();
         fields.setLayout(new BoxLayout(fields, BoxLayout.Y_AXIS));
-        JPanel selectionSection = textSection("Selected text", selection);
+        JPanel selectionSection = textSection("File or selection to send", selection);
         selectionSection.add(selectionStatus, BorderLayout.SOUTH);
         JPanel apiSettings = new JPanel(new GridLayout(0, 1, 0, 3));
         addField(apiSettings, "API base URL", baseUrl);
@@ -62,6 +63,7 @@ final class AssistantPanel extends JPanel {
         JPanel editControls = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING, 4, 0));
         editControls.add(requestEdit);
         editControls.add(review);
+        editControls.add(openReview);
         fields.add(controls);
         fields.add(editControls);
         add(fields, BorderLayout.NORTH);
@@ -76,7 +78,8 @@ final class AssistantPanel extends JPanel {
         selection.setCaretPosition(0);
         selectionStatus.setText(text == null || text.isEmpty()
                 ? "No text selected."
-                : "Characters selected: " + text.codePointCount(0, text.length()));
+                : (target == null ? "Selection" : (target.wholeFile ? "Whole file: " : "Selection: ")
+                    + target.file.getName()) + " | Characters: " + text.codePointCount(0, text.length()));
         if (!requestPending) {
             response.setText("");
         }
@@ -112,12 +115,20 @@ final class AssistantPanel extends JPanel {
     }
 
     private void sendRequest(boolean edit) {
-        String instruction = prompt.getText().trim();
+        String customInstruction = prompt.getText().trim();
+        String instruction = edit && customInstruction.isEmpty()
+                ? "Improve readability and maintainability. Preserve behavior, public interfaces, and file format."
+                : customInstruction;
         String selectedText = selection.getText();
         String modelId = model.getText().trim();
         SelectionTarget requestTarget = target;
         if (edit && (requestTarget == null || !requestTarget.canApply())) {
             response.setText("Select text in a writable file and use Send Selection to DigitalStudio AI.");
+            return;
+        }
+        if (selectedText.length() > SelectionTarget.MAX_FILE_CHARACTERS) {
+            response.setText("The input is too large for this demo. Select up to "
+                    + SelectionTarget.MAX_FILE_CHARACTERS + " characters.");
             return;
         }
         if (instruction.isEmpty() || modelId.isEmpty()) {
@@ -135,7 +146,9 @@ final class AssistantPanel extends JPanel {
         boolean local = "localhost".equalsIgnoreCase(url.getHost())
                 || "127.0.0.1".equals(url.getHost()) || "[::1]".equals(url.getHost());
         if (!local && JOptionPane.showConfirmDialog(this,
-                "Send the instruction and selected text to " + url.getHost() + "?",
+                "Send the instruction and "
+                        + (requestTarget != null && requestTarget.wholeFile ? "the entire file" : "the selected text")
+                        + " to " + url.getHost() + "?",
                 "Confirm external request", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) {
             return;
         }
@@ -148,7 +161,9 @@ final class AssistantPanel extends JPanel {
             return;
         }
         String requestInstruction = edit
-                ? "Rewrite only the selected text according to the instruction below. "
+                ? (requestTarget.wholeFile
+                    ? "Improve the supplied file. Return the complete file, including unchanged sections. "
+                    : "Rewrite only the selected fragment. ")
                   + "Return a JSON object with exactly one string field named replacement. "
                   + "Put the complete replacement text in that field, preserving indentation as appropriate. "
                   + "Do not include explanations or Markdown.\n\nInstruction:\n" + instruction
@@ -202,6 +217,9 @@ final class AssistantPanel extends JPanel {
                     response.setCaretPosition(0);
                     requestPending = false;
                     updateButtons();
+                }
+                if (edit && proposedReplacement != null && openReview.isSelected()) {
+                    reviewReplacement();
                 }
             }
         }.execute();
