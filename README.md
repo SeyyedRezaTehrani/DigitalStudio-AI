@@ -1,13 +1,13 @@
 # DigitalStudio AI 0.8.0
 
-Install the release JAR using **Settings → Plugins → Install plugin from disk** and restart DigitalStudio. The release targets DigitalStudio build `IC-171.3780.107` and Java 8.
+Install the release JAR using **Settings â†’ Plugins â†’ Install plugin from disk** and restart DigitalStudio. The release targets DigitalStudio build `IC-171.3780.107` and Java 8.
 
 | Where | Commands |
 | --- | --- |
 | Source editor | **Send Selection to DigitalStudio AI** and **Send Whole File to DigitalStudio AI** |
 | Embedded IntelliJ script editor | **Send Selection**, **Send Whole Script**, and **Suggest Improvement** in the right-click menu |
 | Project tree or editor tab | **Send Whole File to DigitalStudio AI** |
-| DigitalStudio AI panel | **Load open tab**, **Choose file…**, and **Paste code** |
+| DigitalStudio AI panel | **Load open tab**, **Choose fileâ€¦**, and **Paste code** |
 
 In an embedded editor, click inside the script before using a shortcut.
 
@@ -34,7 +34,7 @@ Both **Send to model** and **Suggest improvement** give the model the editor sco
 
 The script command captures only the embedded document and rejects an XML container. The plugin checks that the document remains writable and unchanged before applying the proposed replacement. **Apply replacement** edits the captured document as one IDE command, which supports the editor's Undo. Use DigitalStudio's usual save workflow for the form.
 
-The right-click integration adds a **DigitalStudio AI** submenu to the embedded IntelliJ editor’s registered action group. The existing editor actions are included when the plugin needs to build the popup. For browser editors such as Monaco, use the panel to load the open file or choose a saved file. Save browser edits before loading the whole file. For unsaved code, select it in the browser editor, copy it, then use **Paste code**. The panel uses the open tab as the language hint for pasted code. Monaco controls its own right-click menu. Suggestions for pasted text and files loaded without an IntelliJ text editor appear in **Response** for manual use. `Ctrl+Alt+I` gives the AI action priority inside embedded IntelliJ editors. In Source, the default keymap also assigns it to Auto-Indent Lines. To invoke **Suggest Improvement** there, use the **Tools** menu or configure another binding in **Settings → Keymap**.
+The right-click integration adds a **DigitalStudio AI** submenu to the embedded IntelliJ editorâ€™s registered action group. The existing editor actions are included when the plugin needs to build the popup. For browser editors such as Monaco, use the panel to load the open file or choose a saved file. Save browser edits before loading the whole file. For unsaved code, select it in the browser editor, copy it, then use **Paste code**. The panel uses the open tab as the language hint for pasted code. Monaco controls its own right-click menu. Suggestions for pasted text and files loaded without an IntelliJ text editor appear in **Response** for manual use. `Ctrl+Alt+I` gives the AI action priority inside embedded IntelliJ editors. In Source, the default keymap also assigns it to Auto-Indent Lines. To invoke **Suggest Improvement** there, use the **Tools** menu or configure another binding in **Settings â†’ Keymap**.
 
 The plugin processes one file, script, or selection per request, up to 120,000 Java characters for files and 24,000 for scripts or fragments. Profile metadata is persisted; API keys use the IDE PasswordSafe policy.
 
