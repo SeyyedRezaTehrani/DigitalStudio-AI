@@ -12,7 +12,7 @@ public final class AssistantToolWindow implements ToolWindowFactory {
     @Override
     public void createToolWindowContent(Project project, ToolWindow window) {
         Content content = ContentFactory.SERVICE.getInstance()
-                .createContent(new AssistantPanel(), "", false);
+                .createContent(new AssistantPanel(project), "", false);
         window.getContentManager().addContent(content);
     }
 }
