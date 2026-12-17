@@ -5,7 +5,9 @@ import com.intellij.diff.DiffManager;
 import com.intellij.diff.DiffRequestPanel;
 import com.intellij.diff.requests.SimpleDiffRequest;
 import com.intellij.diff.util.DiffUserDataKeys;
-import com.intellij.openapi.command.WriteCommandAction;
+import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.command.CommandProcessor;
+import com.intellij.openapi.command.UndoConfirmationPolicy;
 import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.openapi.ui.Messages;
 
@@ -22,17 +24,17 @@ final class ReplacementReview extends DialogWrapper {
         super(target.project);
         this.target = target;
         this.replacement = replacement;
-        setTitle("Review AI Replacement: " + target.file.getName());
+        setTitle("Review AI Replacement: " + target.name());
         setOKButtonText("Apply replacement");
         diff = DiffManager.getInstance().createRequestPanel(target.project, getDisposable(), null);
         diff.getComponent().setPreferredSize(new Dimension(820, 420));
         DiffContentFactory factory = DiffContentFactory.getInstance();
-        String originalFile = target.document.getText();
-        String proposedFile = target.replacementInFile(originalFile, replacement);
-        SimpleDiffRequest request = new SimpleDiffRequest(target.file.getName(),
-                factory.create(target.project, originalFile, target.file.getFileType()),
-                factory.create(target.project, proposedFile, target.file.getFileType()),
-                "Current file", "Proposed file");
+        String original = target.document.getText();
+        String proposed = target.replacementInDocument(original, replacement);
+        SimpleDiffRequest request = new SimpleDiffRequest(target.name(),
+                factory.create(target.project, original, target.fileType()),
+                factory.create(target.project, proposed, target.fileType()),
+                "Current document", "Proposed document");
         request.putUserData(DiffUserDataKeys.FORCE_READ_ONLY, true);
         diff.setRequest(request);
         init();
@@ -46,12 +48,14 @@ final class ReplacementReview extends DialogWrapper {
     @Override
     protected void doOKAction() {
         try {
-            WriteCommandAction.runWriteCommandAction(target.project, () -> {
-                if (target.canApply()) {
-                    target.document.replaceString(target.start, target.end, replacement);
-                    applied = true;
-                }
-            });
+            CommandProcessor.getInstance().executeCommand(target.commandProject(),
+                    () -> ApplicationManager.getApplication().runWriteAction(() -> {
+                        if (target.canApply()) {
+                            target.document.replaceString(target.start, target.end, replacement);
+                            applied = true;
+                        }
+                    }), "Apply DigitalStudio AI Replacement", null, UndoConfirmationPolicy.DEFAULT,
+                    target.document);
         } catch (RuntimeException exception) {
             Messages.showErrorDialog(target.project,
                     "DigitalStudio could not apply the replacement.", "DigitalStudio AI");
