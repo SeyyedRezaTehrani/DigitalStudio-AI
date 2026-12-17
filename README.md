@@ -1,4 +1,4 @@
-# DigitalStudio AI 0.6.3
+# DigitalStudio AI 0.7.0
 
 Install the release JAR using **Settings → Plugins → Install plugin from disk** and restart DigitalStudio. The release targets DigitalStudio build `IC-171.3780.107` and Java 8.
 
@@ -17,7 +17,18 @@ In an embedded editor, click inside the script before using a shortcut.
 | `Ctrl+Alt+Shift+A` | Load the embedded script document into the AI panel |
 | `Ctrl+Alt+I` | Request an improvement for the selection or the whole script |
 
-The first two shortcuts load text for review. Configure an OpenAI-compatible API URL and model, then choose **Send to model** or **Suggest improvement**. A blank improvement instruction requests readability improvements that preserve behavior. **Open diff when ready** controls whether the comparison opens automatically.
+The first two shortcuts load text for review. Configure an OpenAI-compatible API URL and model, then choose **Send to model** or **Suggest improvement**. **Improvement Mode** controls the improvement button and its shortcut. Instructions are optional for these modes. **Send to model** uses the free-form instruction. With code loaded, **Preview (offline)** shows the selected mode prompt.
+
+| Mode | Purpose |
+| --- | --- |
+| Smart Improve (default) | Request a substantive change. The plugin suppresses suggestions that differ only in whitespace. |
+| Format | Request layout changes. |
+| Refactor | Simplify code while preserving behavior. |
+| Optimize | Reduce unnecessary work. |
+| Fix Bugs | Correct defects with clear expected behavior. |
+| Code Review | Display findings and tests in Persian by default, without opening a diff. |
+
+The model receives Groovy-specific guidance for DigitalStudio APIs, numeric precision and service contracts when the language is Groovy. **Open diff when ready** controls whether the comparison opens automatically.
 
 Both **Send to model** and **Suggest improvement** give the model the editor scope, language, and project-relative file path when available. The file name is used outside the project root. For a virtual embedded document, the context can use the single selected host file and uses Groovy when the embedded editor reports Grace or exposes no language. Internal editor names such as `BsOperationEditor` appear as editor metadata. A selection inside an XML script CDATA section is also identified as Groovy. **Preview (offline)** shows this context before sending. Only the text loaded in the panel is included as code.
 
