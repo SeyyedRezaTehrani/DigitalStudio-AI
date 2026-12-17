@@ -78,8 +78,8 @@ final class AssistantPanel extends JPanel {
         selection.setCaretPosition(0);
         selectionStatus.setText(text == null || text.isEmpty()
                 ? "No text selected."
-                : (target == null ? "Selection" : (target.wholeFile ? "Whole file: " : "Selection: ")
-                    + target.file.getName()) + " | Characters: " + text.codePointCount(0, text.length()));
+                : (target == null ? "Selection" : target.scope.label + ": " + target.name())
+                    + " | Characters: " + text.codePointCount(0, text.length()));
         if (!requestPending) {
             response.setText("");
         }
@@ -114,6 +114,14 @@ final class AssistantPanel extends JPanel {
         updateButtons();
     }
 
+    void suggestImprovement() {
+        if (requestPending) {
+            response.setText("Wait for the current request to finish, then choose Suggest improvement.");
+        } else {
+            sendRequest(true);
+        }
+    }
+
     private void sendRequest(boolean edit) {
         String customInstruction = prompt.getText().trim();
         String instruction = edit && customInstruction.isEmpty()
@@ -123,7 +131,7 @@ final class AssistantPanel extends JPanel {
         String modelId = model.getText().trim();
         SelectionTarget requestTarget = target;
         if (edit && (requestTarget == null || !requestTarget.canApply())) {
-            response.setText("Select text in a writable file and use Send Selection to DigitalStudio AI.");
+            response.setText("Choose text in a writable file or script and load it into DigitalStudio AI again.");
             return;
         }
         if (selectedText.length() > SelectionTarget.MAX_FILE_CHARACTERS) {
@@ -147,7 +155,8 @@ final class AssistantPanel extends JPanel {
                 || "127.0.0.1".equals(url.getHost()) || "[::1]".equals(url.getHost());
         if (!local && JOptionPane.showConfirmDialog(this,
                 "Send the instruction and "
-                        + (requestTarget != null && requestTarget.wholeFile ? "the entire file" : "the selected text")
+                        + (requestTarget == null ? "the selected text"
+                            : requestTarget.scope.label.toLowerCase(java.util.Locale.ROOT))
                         + " to " + url.getHost() + "?",
                 "Confirm external request", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) {
             return;
@@ -161,9 +170,11 @@ final class AssistantPanel extends JPanel {
             return;
         }
         String requestInstruction = edit
-                ? (requestTarget.wholeFile
+                ? (requestTarget.scope == SelectionTarget.Scope.FILE
                     ? "Improve the supplied file. Return the complete file, including unchanged sections. "
-                    : "Rewrite only the selected fragment. ")
+                    : requestTarget.scope == SelectionTarget.Scope.SCRIPT
+                        ? "Improve the supplied script. Return the complete script without any surrounding XML. "
+                        : "Rewrite only the selected fragment. ")
                   + "Return a JSON object with exactly one string field named replacement. "
                   + "Put the complete replacement text in that field, preserving indentation as appropriate. "
                   + "Do not include explanations or Markdown.\n\nInstruction:\n" + instruction
