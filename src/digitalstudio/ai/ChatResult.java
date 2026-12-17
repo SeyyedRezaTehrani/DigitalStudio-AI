@@ -8,10 +8,10 @@ final class ChatResult {
         this.text = text;
         this.finishReason = finishReason;
     }
-    boolean isComplete() { return "stop".equals(finishReason); }
+    boolean isComplete() { return "stop".equalsIgnoreCase(finishReason); }
     String warning() {
         if (isComplete()) return "";
-        if ("length".equals(finishReason)) return "[Incomplete response: model token limit reached.]";
+        if ("length".equalsIgnoreCase(finishReason)) return "[Incomplete response: model token limit reached.]";
         return "[Incomplete response: no confirmed normal completion.]";
     }
 }
