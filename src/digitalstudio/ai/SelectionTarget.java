@@ -28,6 +28,7 @@ final class SelectionTarget {
     final int start;
     final int end;
     final String text;
+    final RequestContext context;
     private final Editor editor;
     private final VirtualFile file;
     private final boolean embedded;
@@ -45,6 +46,7 @@ final class SelectionTarget {
         this.scope = scope;
         this.embedded = embedded;
         this.stamp = document.getModificationStamp();
+        this.context = RequestContext.capture(project, document, file, start, end, scope, embedded);
     }
 
     static SelectionTarget capture(Project project, Editor editor) {
