@@ -17,7 +17,14 @@ final class AssistantActions {
             SelectionTarget target = SelectionTarget.capture(project, editor);
             String selection = editor == null || editor.isDisposed()
                     ? null : editor.getSelectionModel().getSelectedText();
-            show(project, selection, target);
+            RequestContext context = target == null ? null : target.context;
+            if (context == null && selection != null && !selection.isEmpty()) {
+                context = RequestContext.capture(project, editor.getDocument(),
+                        FileDocumentManager.getInstance().getFile(editor.getDocument()),
+                        editor.getSelectionModel().getSelectionStart(), editor.getSelectionModel().getSelectionEnd(),
+                        SelectionTarget.Scope.SELECTION, EditorContext.embedded(editor));
+            }
+            show(project, selection, target, context, false);
         }
     }
 
@@ -55,14 +62,15 @@ final class AssistantActions {
                     "DigitalStudio AI");
             return;
         }
-        show(project, target.text, target, true);
+        show(project, target.text, target, target.context, true);
     }
 
     static void show(Project project, String text, SelectionTarget target) {
-        show(project, text, target, false);
+        show(project, text, target, target.context, false);
     }
 
-    private static void show(Project project, String text, SelectionTarget target, boolean suggest) {
+    private static void show(Project project, String text, SelectionTarget target,
+                             RequestContext context, boolean suggest) {
         ToolWindow window = ToolWindowManager.getInstance(project)
                 .getToolWindow(AssistantToolWindow.ID);
         if (window != null) {
@@ -70,7 +78,7 @@ final class AssistantActions {
                 Content content = window.getContentManager().getSelectedContent();
                 if (content != null && content.getComponent() instanceof AssistantPanel) {
                     AssistantPanel panel = (AssistantPanel) content.getComponent();
-                    panel.setSelection(text, target);
+                    panel.setSelection(text, target, context);
                     if (suggest) {
                         panel.suggestImprovement();
                     }
