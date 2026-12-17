@@ -1,4 +1,14 @@
-# DigitalStudio AI 0.8.1 — validation
+# DigitalStudio AI 0.8.2 — validation
+
+## Current release checks
+
+- CoreRegression compiled with Java 8 target and ran successfully: 38 checks passed, including 24 added case-compatibility and rejection checks. A minimal Project stub was used for linking only.
+- Both ChatApi response paths pass the original finish reason to ChatResult; no separate case-sensitive stop/length comparison remains.
+- ProtocolRegression includes 12 additional streaming/non-streaming checks, not executed here because real Gson is unavailable.
+- Full DigitalStudio SDK build, PasswordSafe, Windows BAT and integration testing remain unverified.
+
+## Historical 0.8.1 validation (not rerun in full)
+
 
 This update is based on the 0.8.0 With-Build archive. Plugin ID, target build 171, all registered actions, shortcuts, extensions, editor integration and the existing Undo command are retained. The source targets Java 8.
 
