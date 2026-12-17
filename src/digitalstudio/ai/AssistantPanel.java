@@ -1,5 +1,7 @@
 package digitalstudio.ai;
 
+import com.intellij.openapi.project.Project;
+
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.BorderLayout;
@@ -33,16 +35,27 @@ final class AssistantPanel extends JPanel {
     private RequestContext requestContext;
     private String proposedReplacement;
     private boolean requestPending;
-    private final JLabel selectionStatus = new JLabel("Use the editor or Project context menu.");
+    private int inputRevision;
+    private final JLabel selectionStatus = new JLabel("No text loaded.");
+    private final JLabel languageStatus = new JLabel();
     private final JCheckBox openReview = new JCheckBox("Open diff when ready", true);
 
     AssistantPanel() {
+        this(null);
+    }
+
+    AssistantPanel(Project project) {
         super(new BorderLayout(0, 8));
         setBorder(new EmptyBorder(10, 10, 10, 10));
         JPanel fields = new JPanel();
         fields.setLayout(new BoxLayout(fields, BoxLayout.Y_AXIS));
         JPanel selectionSection = textSection("File or selection to send", selection);
-        selectionSection.add(selectionStatus, BorderLayout.SOUTH);
+        JPanel selectionDetails = new JPanel();
+        selectionDetails.setLayout(new BoxLayout(selectionDetails, BoxLayout.Y_AXIS));
+        selectionDetails.add(selectionStatus);
+        selectionDetails.add(languageStatus);
+        languageStatus.setVisible(false);
+        selectionSection.add(selectionDetails, BorderLayout.SOUTH);
         JPanel apiSettings = new JPanel(new GridLayout(0, 1, 0, 3));
         addField(apiSettings, "API base URL", baseUrl);
         addField(apiSettings, "Model ID", model);
@@ -50,6 +63,14 @@ final class AssistantPanel extends JPanel {
         fields.add(apiSettings);
         fields.add(Box.createVerticalStrut(8));
         fields.add(selectionSection);
+        if (project != null) {
+            PanelFileInput input = new PanelFileInput(project, this);
+            JPanel inputControls = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING, 4, 0));
+            addInputButton(inputControls, "Load open tab", "Load the open file. Web editors use the saved copy.", input::openTab);
+            addInputButton(inputControls, "Choose file…", "Choose a local text file.", input::chooseFile);
+            addInputButton(inputControls, "Paste code", "Load code you copied from the editor.", input::pasteCode);
+            fields.add(inputControls);
+        }
         fields.add(Box.createVerticalStrut(8));
         fields.add(textSection("Instruction", prompt));
         fields.add(Box.createVerticalStrut(8));
@@ -72,22 +93,39 @@ final class AssistantPanel extends JPanel {
     }
 
     void setSelection(String text, SelectionTarget newTarget, RequestContext newContext) {
+        inputRevision++;
         target = newTarget;
         requestContext = newContext;
         proposedReplacement = null;
-        updateButtons();
         selection.setText(text == null ? "" : text);
         selection.setCaretPosition(0);
+        updateButtons();
         selectionStatus.setText(text == null || text.isEmpty()
                 ? "No text selected."
-                : (target == null ? "Selection" : target.scope.label + ": " + target.name())
-                    + " | Characters: " + text.codePointCount(0, text.length())
-                    + (newContext != null && newContext.language != null ? " | " + newContext.language : ""));
-        selectionStatus.setToolTipText(newContext == null ? null : newContext.path);
-        if (!requestPending) {
-            response.setText("");
-        }
+                : (target != null ? target.scope.label + ": " + target.name()
+                    : newContext == null ? "Selection" : newContext.label())
+                    + " | Characters: " + text.codePointCount(0, text.length()));
+        boolean showLanguage = newContext != null && newContext.language != null;
+        languageStatus.setVisible(showLanguage);
+        languageStatus.setText(showLanguage ? "Language: " + newContext.language : "");
+        selectionStatus.setToolTipText(newContext == null || newContext.path == null
+                ? null : newContext.path);
+        response.setText("");
+        requestEdit.setToolTipText(target == null ? "Show a suggested replacement in Response."
+                : "Review a diff and apply the replacement to the editor.");
         prompt.requestFocusInWindow();
+    }
+
+    void showInputMessage(String message) {
+        response.setText(message);
+        response.setCaretPosition(0);
+    }
+
+    private static void addInputButton(JPanel controls, String label, String tooltip, Runnable action) {
+        JButton button = new JButton(label);
+        button.setToolTipText(tooltip);
+        button.addActionListener(event -> action.run());
+        controls.add(button);
     }
 
     private static void addField(JPanel fields, String name, JComponent input) {
@@ -100,7 +138,7 @@ final class AssistantPanel extends JPanel {
     private void updateButtons() {
         send.setEnabled(!requestPending);
         preview.setEnabled(!requestPending);
-        requestEdit.setEnabled(!requestPending && target != null);
+        requestEdit.setEnabled(!requestPending && !selection.getText().isEmpty());
         review.setEnabled(!requestPending && target != null && proposedReplacement != null);
     }
 
@@ -134,13 +172,15 @@ final class AssistantPanel extends JPanel {
         String selectedText = selection.getText();
         String modelId = model.getText().trim();
         SelectionTarget requestTarget = target;
-        if (edit && (requestTarget == null || !requestTarget.canApply())) {
+        boolean reviewableEdit = edit && requestTarget != null;
+        if (reviewableEdit && !requestTarget.canApply()) {
             response.setText("Choose text in a writable file or script and load it into DigitalStudio AI again.");
             return;
         }
-        if (selectedText.length() > SelectionTarget.MAX_FILE_CHARACTERS) {
-            response.setText("The input is too large for this demo. Select up to "
-                    + SelectionTarget.MAX_FILE_CHARACTERS + " characters.");
+        boolean wholeFile = requestContext != null && requestContext.scope == SelectionTarget.Scope.FILE;
+        int limit = wholeFile ? SelectionTarget.MAX_FILE_CHARACTERS : SelectionTarget.MAX_FRAGMENT_CHARACTERS;
+        if (selectedText.length() > limit) {
+            response.setText("The input is too large. Load up to " + limit + " characters.");
             return;
         }
         if (instruction.isEmpty() || modelId.isEmpty()) {
@@ -159,8 +199,8 @@ final class AssistantPanel extends JPanel {
                 || "127.0.0.1".equals(url.getHost()) || "[::1]".equals(url.getHost());
         if (!local && JOptionPane.showConfirmDialog(this,
                 "Send the instruction and "
-                        + (requestTarget == null ? "the selected text"
-                            : requestTarget.scope.label.toLowerCase(java.util.Locale.ROOT))
+                        + (requestContext == null ? "the selected text"
+                            : requestContext.scope.label.toLowerCase(java.util.Locale.ROOT))
                         + " to " + url.getHost() + "?"
                         + (requestContext != null && requestContext.path != null
                             ? "\nFile context: " + requestContext.path : ""),
@@ -175,7 +215,7 @@ final class AssistantPanel extends JPanel {
             response.setText("Enter the API key on one line.");
             return;
         }
-        String requestInstruction = edit
+        String requestInstruction = reviewableEdit
                 ? (requestTarget.scope == SelectionTarget.Scope.FILE
                     ? "Improve the supplied file. Return the complete file, including unchanged sections. "
                     : requestTarget.scope == SelectionTarget.Scope.SCRIPT
@@ -184,8 +224,9 @@ final class AssistantPanel extends JPanel {
                   + "Return a JSON object with exactly one string field named replacement. "
                   + "Put the complete replacement text in that field, preserving indentation as appropriate. "
                   + "Do not include explanations or Markdown.\n\nInstruction:\n" + instruction
-                : instruction;
+                : edit ? "Return the improved code for manual review.\n\n" + instruction : instruction;
         String contextualInstruction = withEditorContext(requestInstruction);
+        int requestRevision = inputRevision;
         proposedReplacement = null;
         requestPending = true;
         updateButtons();
@@ -199,8 +240,11 @@ final class AssistantPanel extends JPanel {
             @Override
             protected void done() {
                 try {
+                    if (inputRevision != requestRevision) {
+                        return;
+                    }
                     String reply = get();
-                    if (!edit) {
+                    if (!reviewableEdit) {
                         response.setText(reply);
                     } else if (requestTarget != target || !requestTarget.canApply()) {
                         response.setText("The selection or file changed. Request a new edit.");
@@ -236,7 +280,7 @@ final class AssistantPanel extends JPanel {
                     requestPending = false;
                     updateButtons();
                 }
-                if (edit && proposedReplacement != null && openReview.isSelected()) {
+                if (reviewableEdit && proposedReplacement != null && openReview.isSelected()) {
                     reviewReplacement();
                 }
             }
