@@ -16,6 +16,14 @@ public final class AssistantSettings implements PersistentStateComponent<Assista
   public boolean rules = false;
  }
  private Data data = new Data();
+ // All panels share this application service. Serialize credential mutations
+ // across projects on the EDT, so two windows cannot delete the last profile.
+ private boolean profileMutation;
+ boolean beginProfileMutation() {
+  if(profileMutation) return false;
+  profileMutation=true; return true;
+ }
+ void endProfileMutation() { profileMutation=false; }
  public static AssistantSettings instance() { return ServiceManager.getService(AssistantSettings.class); }
  public Data getState() { return data; }
  public void loadState(Data state) { data = state; }
