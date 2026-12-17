@@ -10,7 +10,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.util.function.Consumer;
-import java.util.concurrent.CancellationException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -46,7 +45,7 @@ final class ChatApi {
         return new URL(base.getProtocol(), host, base.getPort(), path);
     }
 
-    static String complete(URL endpoint, String model, String apiKey, String instruction,
+    static ChatResult complete(URL endpoint, String model, String apiKey, String instruction,
                            String selection, boolean stream, StreamingRequest control, Consumer<String> chunks) throws IOException {
         JsonObject userMessage = new JsonObject();
         userMessage.addProperty("role", "user");
@@ -60,6 +59,7 @@ final class ChatApi {
         body.addProperty("stream", stream);
         byte[] request = body.toString().getBytes(StandardCharsets.UTF_8);
 
+        control.check();
         HttpURLConnection connection = (HttpURLConnection) endpoint.openConnection();
         try {
             control.attach(connection);
@@ -72,6 +72,7 @@ final class ChatApi {
             if (!apiKey.isEmpty()) {
                 connection.setRequestProperty("Authorization", "Bearer " + apiKey);
             }
+            control.check();
             connection.setFixedLengthStreamingMode(request.length);
             try (OutputStream output = connection.getOutputStream()) {
                 output.write(request);
@@ -82,8 +83,8 @@ final class ChatApi {
             }
             try (InputStream input = connection.getInputStream()) {
                 if (stream && connection.getContentType()!=null && connection.getContentType().toLowerCase(java.util.Locale.ROOT).contains("text/event-stream")) return readStream(input, control, chunks);
-                String reply=readReply(readLimited(input));
-                control.check(); chunks.accept(reply); return reply;
+                ChatResult reply=readReply(readLimited(input));
+                control.check(); chunks.accept(reply.text); return reply;
             }
         } finally {
             control.detach(connection);
@@ -107,29 +108,32 @@ final class ChatApi {
             }
         } finally { c.disconnect(); }
     }
-    private static String readStream(InputStream in, StreamingRequest control, Consumer<String> chunks) throws IOException {
-        StringBuilder all=new StringBuilder(); boolean complete=false; int bytes=0;
+    static ChatResult readStream(InputStream in, StreamingRequest control, Consumer<String> chunks) throws IOException {
+        StringBuilder all=new StringBuilder(); String finishReason=null; int bytes=0;
         BufferedReader reader=new BufferedReader(new InputStreamReader(new FilteredInput(in),StandardCharsets.UTF_8));
         String line;
         while((line=reader.readLine())!=null) {
             control.check();
             if(!line.startsWith("data:")) continue;
             String payload=line.substring(5).trim();
-            if("[DONE]".equals(payload)) { complete=true; break; }
+            if("[DONE]".equals(payload)) break;
             try {
                 JsonObject obj=new JsonParser().parse(payload).getAsJsonObject();
                 if(obj.has("error")) throw new IOException("Provider returned a streaming error.");
                 JsonArray choices=obj.getAsJsonArray("choices");
                 if(choices==null||choices.size()==0) continue;
+                if(choices.size()!=1) throw new IOException("Unexpected multiple streaming choices.");
                 JsonObject choice=choices.get(0).getAsJsonObject();
+                if(finishReason!=null) throw new IOException("Unexpected data after terminal streaming choice.");
                 JsonElement finish=choice.get("finish_reason");
                 if(finish!=null&&!finish.isJsonNull()) {
-                    if(!"stop".equals(finish.getAsString())) throw new IOException("Incomplete model response: "+finish.getAsString());
-                    complete=true;
+                    if(!finish.isJsonPrimitive() || !finish.getAsJsonPrimitive().isString()) throw new IOException("Invalid finish_reason.");
+                    String reason=finish.getAsString();
+                    finishReason=reason;
                 }
                 JsonObject delta=choice.getAsJsonObject("delta");
                 JsonElement content=delta==null?null:delta.get("content");
-                if(content!=null&&content.isJsonPrimitive()) {
+                if(content!=null&&content.isJsonPrimitive()&&content.getAsJsonPrimitive().isString()) {
                     String piece=content.getAsString(); bytes+=piece.getBytes(StandardCharsets.UTF_8).length;
                     if(bytes>MAX_RESPONSE_BYTES) throw new IOException("Response exceeded limit.");
                     all.append(piece); chunks.accept(piece);
@@ -137,8 +141,8 @@ final class ChatApi {
             } catch(JsonParseException|IllegalStateException|ClassCastException e) { throw new IOException("Invalid SSE response.",e); }
         }
         control.check();
-        if(!complete||all.toString().trim().isEmpty()) throw new IOException("Incomplete or empty streaming response.");
-        return all.toString();
+        if(all.toString().trim().isEmpty()) throw new IOException("Empty streaming response.");
+        return new ChatResult(all.toString(),finishReason);
     }
     private static final class FilteredInput extends java.io.FilterInputStream {
         private int count;
@@ -160,19 +164,19 @@ final class ChatApi {
         return new String(output.toByteArray(), StandardCharsets.UTF_8);
     }
 
-    private static String readReply(String json) throws IOException {
+    static ChatResult readReply(String json) throws IOException {
         try {
             JsonElement value = new JsonParser().parse(json);
             JsonArray choices = value.getAsJsonObject().getAsJsonArray("choices");
-            if (choices != null && choices.size() > 0) {
+            if (choices != null && choices.size() == 1) {
                 JsonObject choice=choices.get(0).getAsJsonObject();
                 JsonElement finish=choice.get("finish_reason");
-                if(finish!=null && !finish.isJsonNull() && !"stop".equals(finish.getAsString())) throw new IOException("Incomplete model response: "+finish.getAsString());
+                String reason=finish!=null && finish.isJsonPrimitive() && finish.getAsJsonPrimitive().isString()?finish.getAsString():null;
                 JsonObject message = choice.getAsJsonObject("message");
                 JsonElement content = message == null ? null : message.get("content");
                 if (content != null && content.isJsonPrimitive() && content.getAsJsonPrimitive().isString()
                         && !content.getAsString().trim().isEmpty()) {
-                    return content.getAsString();
+                    return new ChatResult(content.getAsString(),reason);
                 }
             }
         } catch (JsonParseException | IllegalStateException | ClassCastException ignored) {
