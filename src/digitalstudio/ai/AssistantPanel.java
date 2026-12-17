@@ -31,6 +31,7 @@ final class AssistantPanel extends JPanel {
     private final JButton preview = new JButton("Preview (offline)");
     private final JButton requestEdit = new JButton("Suggest improvement");
     private final JButton review = new JButton("Review diff");
+    private final JComboBox<ImprovementMode> mode = new JComboBox<>(ImprovementMode.values());
     private SelectionTarget target;
     private RequestContext requestContext;
     private String proposedReplacement;
@@ -85,11 +86,31 @@ final class AssistantPanel extends JPanel {
         JPanel editControls = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING, 4, 0));
         editControls.add(requestEdit);
         editControls.add(review);
-        editControls.add(openReview);
+        JPanel modeControls = new JPanel(new BorderLayout(6, 0));
+        JLabel modeLabel = new JLabel("Improvement Mode");
+        modeLabel.setLabelFor(mode);
+        modeControls.add(modeLabel, BorderLayout.WEST);
+        modeControls.add(mode, BorderLayout.CENTER);
+        mode.addActionListener(event -> {
+            if (proposedReplacement != null) {
+                proposedReplacement = null;
+                response.setText("");
+            }
+            boolean reviewing = mode.getSelectedItem() == ImprovementMode.REVIEW;
+            requestEdit.setText(reviewing ? "Run code review" : "Suggest improvement");
+            updateButtons();
+        });
+        fields.add(modeControls);
         fields.add(controls);
         fields.add(editControls);
-        add(fields, BorderLayout.NORTH);
-        add(textSection("Response", response), BorderLayout.CENTER);
+        fields.add(openReview);
+        JPanel content = new JPanel(new BorderLayout(0, 8));
+        content.add(fields, BorderLayout.NORTH);
+        content.add(textSection("Response", response), BorderLayout.CENTER);
+        JScrollPane scroll = new JScrollPane(content);
+        scroll.setBorder(null);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        add(scroll, BorderLayout.CENTER);
     }
 
     void setSelection(String text, SelectionTarget newTarget, RequestContext newContext) {
@@ -136,6 +157,8 @@ final class AssistantPanel extends JPanel {
     }
 
     private void updateButtons() {
+        mode.setEnabled(!requestPending);
+        openReview.setEnabled(target != null && mode.getSelectedItem() != ImprovementMode.REVIEW);
         send.setEnabled(!requestPending);
         preview.setEnabled(!requestPending);
         requestEdit.setEnabled(!requestPending && !selection.getText().isEmpty());
@@ -166,13 +189,17 @@ final class AssistantPanel extends JPanel {
 
     private void sendRequest(boolean edit) {
         String customInstruction = prompt.getText().trim();
-        String instruction = edit && customInstruction.isEmpty()
-                ? "Improve readability and maintainability. Preserve behavior, public interfaces, and file format."
-                : customInstruction;
+        ImprovementMode selectedMode = (ImprovementMode) mode.getSelectedItem();
+        String instruction = edit ? selectedMode.instruction(customInstruction, target) : customInstruction;
         String selectedText = selection.getText();
         String modelId = model.getText().trim();
         SelectionTarget requestTarget = target;
-        boolean reviewableEdit = edit && requestTarget != null;
+        boolean changingCode = edit && selectedMode != ImprovementMode.REVIEW;
+        boolean reviewableEdit = changingCode && requestTarget != null;
+        if (edit && selectedText.isEmpty()) {
+            showInputMessage("Load code before running this mode.");
+            return;
+        }
         if (reviewableEdit && !requestTarget.canApply()) {
             response.setText("Choose text in a writable file or script and load it into DigitalStudio AI again.");
             return;
@@ -215,17 +242,7 @@ final class AssistantPanel extends JPanel {
             response.setText("Enter the API key on one line.");
             return;
         }
-        String requestInstruction = reviewableEdit
-                ? (requestTarget.scope == SelectionTarget.Scope.FILE
-                    ? "Improve the supplied file. Return the complete file, including unchanged sections. "
-                    : requestTarget.scope == SelectionTarget.Scope.SCRIPT
-                        ? "Improve the supplied script. Return the complete script without any surrounding XML. "
-                        : "Rewrite only the selected fragment. ")
-                  + "Return a JSON object with exactly one string field named replacement. "
-                  + "Put the complete replacement text in that field, preserving indentation as appropriate. "
-                  + "Do not include explanations or Markdown.\n\nInstruction:\n" + instruction
-                : edit ? "Return the improved code for manual review.\n\n" + instruction : instruction;
-        String contextualInstruction = withEditorContext(requestInstruction);
+        String contextualInstruction = withEditorContext(instruction);
         int requestRevision = inputRevision;
         proposedReplacement = null;
         requestPending = true;
@@ -244,7 +261,9 @@ final class AssistantPanel extends JPanel {
                         return;
                     }
                     String reply = get();
-                    if (!reviewableEdit) {
+                    if (changingCode && !reviewableEdit && selectedMode.whitespaceOnly(selectedText, reply)) {
+                        response.setText("Only whitespace changed. Use Format to request layout changes.");
+                    } else if (!reviewableEdit) {
                         response.setText(reply);
                     } else if (requestTarget != target || !requestTarget.canApply()) {
                         response.setText("The selection or file changed. Request a new edit.");
@@ -252,9 +271,15 @@ final class AssistantPanel extends JPanel {
                         String replacement = ReplacementResponse.parse(reply);
                         if (replacement == null) {
                             response.setText("The model did not return an applicable replacement.\n\n" + reply);
+                        } else if (replacement.trim().isEmpty()) {
+                            response.setText("The model returned an empty replacement. No edit is available.");
                         } else if (requestTarget.text.equals(replacement)) {
                             response.setText("The model proposed no change.");
                         } else {
+                            if (selectedMode.whitespaceOnly(selectedText, replacement)) {
+                                response.setText("Only whitespace changed. Use Format to request layout changes.");
+                                return;
+                            }
                             proposedReplacement = replacement;
                             response.setText("Replacement ready. Use Review diff to compare and apply it.");
                         }
@@ -295,13 +320,12 @@ final class AssistantPanel extends JPanel {
 
     private void showPreview() {
         String instruction = prompt.getText().trim();
-        if (instruction.isEmpty()) {
-            response.setText("Enter an instruction to create a preview.");
-            prompt.requestFocusInWindow();
-            return;
+        if (!selection.getText().isEmpty()) {
+            ImprovementMode selectedMode = (ImprovementMode) mode.getSelectedItem();
+            instruction = selectedMode.instruction(instruction, target);
         }
         String text = selection.getText();
-        response.setText("Offline preview. No request was sent.\n\n"
+        response.setText("Offline preview of the selected mode. No request was sent.\n\n"
                 + withEditorContext(instruction) + "\n\n"
                 + "Selected text:\n" + (text.isEmpty() ? "(none)" : text));
         response.setCaretPosition(0);
