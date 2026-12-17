@@ -10,7 +10,8 @@ import com.intellij.openapi.util.TextRange;
 import com.intellij.openapi.vfs.VirtualFile;
 
 final class SelectionTarget {
-    static final int MAX_FILE_CHARACTERS = 24000;
+    static final int MAX_FRAGMENT_CHARACTERS = 24000;
+    static final int MAX_FILE_CHARACTERS = 120000;
 
     enum Scope {
         SELECTION("Selection"), FILE("Whole file"), SCRIPT("Whole script");
@@ -72,7 +73,7 @@ final class SelectionTarget {
             return null;
         }
         Document document = editor.getDocument();
-        if (!hasSupportedLength(document)) {
+        if (!hasSupportedLength(document, MAX_FRAGMENT_CHARACTERS)) {
             return null;
         }
         String text = document.getText();
@@ -99,16 +100,16 @@ final class SelectionTarget {
             return null;
         }
         Document document = FileDocumentManager.getInstance().getDocument(file);
-        if (!hasSupportedLength(document)) {
+        if (!hasSupportedLength(document, MAX_FILE_CHARACTERS)) {
             return null;
         }
         return new SelectionTarget(project, null, document, file, 0, document.getTextLength(),
                 document.getText(), Scope.FILE, false);
     }
 
-    private static boolean hasSupportedLength(Document document) {
+    private static boolean hasSupportedLength(Document document, int maxCharacters) {
         return document != null && document.getTextLength() > 0
-                && document.getTextLength() <= MAX_FILE_CHARACTERS;
+                && document.getTextLength() <= maxCharacters;
     }
 
     String name() {
