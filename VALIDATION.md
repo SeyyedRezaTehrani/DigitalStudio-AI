@@ -1,0 +1,40 @@
+# DigitalStudio AI 0.8.1 — validation
+
+This update is based on the 0.8.0 With-Build archive. Plugin ID, target build 171, all registered actions, shortcuts, extensions, editor integration and the existing Undo command are retained. The source targets Java 8.
+
+## Checks actually performed
+
+- UTF-8 decoding of every delivered text file; README mojibake checks; XML parsing, version, original plugin ID, build range, action and extension comparison.
+- Java 8 target compilation (`javac --release 8`) and execution of `CoreRegression`: **14 checks passed**. Covers Persian HTML, CRLF/CR, escaped HTML, completion flags and warning, cancellation, project rules absence, UTF-8, maximum size and malformed UTF-8. A minimal `Project` interface was used only for linking `ProjectRules`; no IDE functionality was exercised.
+- Java 8 target compilation of the actual `AssistantPanel`, `AssistantSettings`, `CredentialStore`, and `ImprovementMode` with temporary mock dependencies; headless Swing regression: **13 checks passed**. Covers URL key clearing, immediate selection cancellation, old worker/new worker race, stale streaming chunks, current result retention, partial chat, incomplete replacement exclusion, simulated credential migration and last-profile protection. The mock password store and mock API do not verify real PasswordSafe or network behavior.
+- Java 8 target compilation of `ChatApi`, `ChatResult`, `StreamingRequest`, `ReplacementResponse` and `ProtocolRegression` against temporary Gson API-shape stubs. This is a source/signature check only, not a Gson execution test.
+- The delivered ZIP was tested for archive integrity and includes both build scripts.
+
+## Not verified here
+
+Actual DigitalStudio 171 SDK libraries, its Gson and PasswordSafe implementations, Windows PowerShell/BAT execution and GUI integration are not available in this environment. No complete plugin JAR has been compiled or tested. `ProtocolRegression` is included but has not been executed against real Gson. The existing editor and PasswordSafe SDK calls still require validation against the installed target.
+
+## Run with your installation
+
+Double-click `Build-Assistant.bat` to build. For the additional offline regression suite, use:
+
+```powershell
+.\Build-Assistant.ps1 -DigitalStudioHome 'D:\DigitalStudio' -RunTests
+```
+
+Or from cmd:
+
+```bat
+Build-Assistant.bat "D:\DigitalStudio" --test
+```
+
+Expected output: `build\DigitalStudio-AI.jar`. Tests do not call any external API. If compilation or testing fails, the new JAR is not published.
+
+## Manual acceptance checks on the real IDE
+
+1. Install the JAR, restart, and verify Source and embedded editor menus/shortcuts and all six modes.
+2. Save two profiles, restart, verify key retrieval under the configured PasswordSafe policy. Edit a URL and verify the key clears; enter a new key and save. Verify the old credential is removed; delete a profile and confirm the last profile cannot be deleted.
+3. Start a slow stream, load another editor selection and send a new request. Confirm only the new response is displayed. Stop a stream and confirm there is no Apply button for the incomplete result.
+4. Check Code Review and Chat with token-limited streaming/non-streaming results. Verify partial text and warning. Check valid and invalid replacement responses and missing finish reason. Apply a valid diff, then undo. Change the document before Apply and verify rejection.
+5. Preview with project rules on/off and confirm external request disclosure; test a network-backed project if relevant. Export Persian HTML; check RTL/LTR and file cleanup. Temporary reports are scheduled for deletion after 30 minutes and on JVM exit; abnormal termination can leave files behind.
+6. Force a compile error after a successful build; verify no stale output JAR remains. Restore source and rebuild.
