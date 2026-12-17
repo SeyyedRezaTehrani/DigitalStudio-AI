@@ -9,6 +9,8 @@ import com.intellij.openapi.util.TextRange;
 import com.intellij.openapi.vfs.VirtualFile;
 
 final class SelectionTarget {
+    static final int MAX_FILE_CHARACTERS = 24000;
+    final boolean wholeFile;
     final Project project;
     final Document document;
     final VirtualFile file;
@@ -18,8 +20,9 @@ final class SelectionTarget {
     private final long stamp;
 
     private SelectionTarget(Project project, Document document, VirtualFile file,
-                            int start, int end, String text) {
+                            int start, int end, String text, boolean wholeFile) {
         this.project = project;
+        this.wholeFile = wholeFile;
         this.document = document;
         this.file = file;
         this.start = start;
@@ -43,7 +46,28 @@ final class SelectionTarget {
                 || !text.equals(document.getText(new TextRange(start, end)))) {
             return null;
         }
-        return new SelectionTarget(project, document, file, start, end, text);
+        return new SelectionTarget(project, document, file, start, end, text, false);
+    }
+
+    static SelectionTarget captureFile(Project project, VirtualFile file) {
+        if (file == null || !file.isValid() || file.isDirectory() || file.getFileType().isBinary()) {
+            return null;
+        }
+        Document document = FileDocumentManager.getInstance().getDocument(file);
+        if (document == null || document.getTextLength() == 0
+                || document.getTextLength() > MAX_FILE_CHARACTERS) {
+            return null;
+        }
+        return new SelectionTarget(project, document, file, 0,
+                document.getTextLength(), document.getText(), true);
+    }
+
+    String replacementInFile(String original, String replacement) {
+        return replaceRange(original, start, end, replacement);
+    }
+
+    static String replaceRange(String original, int start, int end, String replacement) {
+        return original.substring(0, start) + replacement + original.substring(end);
     }
 
     boolean canApply() {
