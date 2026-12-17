@@ -1,7 +1,7 @@
 <idea-plugin>
   <id>digitalstudio.ai.selection.probe</id>
   <name>DigitalStudio AI</name>
-  <version>0.6.0</version>
+  <version>0.6.1</version>
   <vendor>DigitalStudio AI Project</vendor>
   <description>Improves editor selections, files, and embedded scripts with diff review and editor Undo.</description>
   <idea-version since-build="171" until-build="171.*"/>
