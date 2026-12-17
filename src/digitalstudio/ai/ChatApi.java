@@ -43,7 +43,7 @@ final class ChatApi {
         JsonObject userMessage = new JsonObject();
         userMessage.addProperty("role", "user");
         userMessage.addProperty("content", selection.isEmpty() ? instruction
-                : instruction + "\n\nSelected editor text:\n" + selection);
+                : instruction + "\n\nText supplied from the editor:\n" + selection);
         JsonArray messages = new JsonArray();
         messages.add(userMessage);
         JsonObject body = new JsonObject();
