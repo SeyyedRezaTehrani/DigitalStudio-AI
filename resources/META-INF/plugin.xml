@@ -1,9 +1,56 @@
-<idea-plugin>
+<idea-plugin url="https://github.com/SeyyedRezaTehrani">
   <id>digitalstudio.ai.selection.probe</id>
   <name>DigitalStudio AI</name>
   <version>0.8.2</version>
   <vendor email="rezatehrani72@gmail.com" url="https://github.com/SeyyedRezaTehrani">Reza Tehrani</vendor>
-  <description>Improves editor selections, files, and embedded scripts with diff review and editor Undo.</description>
+
+  <description><![CDATA[
+    <h3>DigitalStudio AI Overview</h3>
+    <p>
+      AI coding assistant built for <b>Huawei DigitalStudio</b> (Java 8 / Groovy).
+      Improve selections, whole files, and embedded scripts with native diff review and full editor Undo.
+    </p>
+
+    <h4>Key Features</h4>
+    <ul>
+      <li><b>Embedded &amp; Source Support:</b> Works in source editors, project tree, editor tabs, and embedded Groovy/CDATA script editors.</li>
+      <li><b>6 Improvement Modes:</b> Smart Improve, Format, Refactor, Optimize, Fix Bugs, and <b>Code Review</b> (Persian by default with RTL HTML export).</li>
+      <li><b>Safe Diff &amp; Undo:</b> Strict JSON replacement validation with side-by-side diff review and single-command IDE Undo.</li>
+      <li><b>Flexible Providers:</b> Works with any OpenAI-compatible endpoint (Ollama, local gateways, or cloud) with SSE streaming, Stop control, and named profiles.</li>
+      <li><b>Project Rules:</b> Opt-in <code>.digitalstudio-ai.md</code> support for team and service conventions.</li>
+    </ul>
+
+    <h4>Shortcuts</h4>
+    <ul>
+      <li><code>Ctrl+Alt+A</code> &mdash; Send selection to DigitalStudio AI</li>
+      <li><code>Ctrl+Alt+Shift+A</code> &mdash; Send embedded script to DigitalStudio AI</li>
+      <li><code>Ctrl+Alt+I</code> &mdash; Suggest improvement</li>
+    </ul>
+
+    <h4>Privacy &amp; Security</h4>
+    <ul>
+      <li>Only the explicitly loaded selection, script, or file is sent to your configured endpoint.</li>
+      <li>External (non-localhost) requests always prompt for confirmation before sending.</li>
+      <li>API keys are stored using the IDE's <code>PasswordSafe</code> policy and cleared automatically if the URL changes.</li>
+    </ul>
+  ]]></description>
+
+  <change-notes><![CDATA[
+    <h4>0.8.2</h4>
+    <ul>
+      <li>Case-insensitive handling of <code>stop</code> and <code>length</code> finish reasons across streaming and non-streaming providers.</li>
+    </ul>
+    <h4>0.8.1</h4>
+    <ul>
+      <li>Auto-cancel in-flight requests on new code selection and prevent SwingWorker race conditions.</li>
+      <li>Added Delete Profile, PasswordSafe cleanup on URL change, and strict JSON replacement validation.</li>
+      <li>Moved <code>.digitalstudio-ai.md</code> reading off EDT and improved HTML report CRLF handling and temp cleanup.</li>
+    </ul>
+    <h4>0.8.0</h4>
+    <ul>
+      <li>Added named profiles, PasswordSafe storage, <code>/models</code> connection test, SSE streaming, Stop, History, Project Rules, and RTL HTML export.</li>
+    </ul>
+  ]]></change-notes>
   <idea-version since-build="171" until-build="171.*"/>
   <depends>com.intellij.modules.platform</depends>
   <extensions defaultExtensionNs="com.intellij">
