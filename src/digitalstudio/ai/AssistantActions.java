@@ -35,7 +35,7 @@ final class AssistantActions {
         SelectionTarget target = SelectionTarget.captureScript(project, editor);
         if (target == null) {
             Messages.showInfoMessage(project,
-                    "Focus an embedded script with 1 to " + SelectionTarget.MAX_FILE_CHARACTERS
+                    "Focus an embedded script with 1 to " + SelectionTarget.MAX_FRAGMENT_CHARACTERS
                             + " characters, or select the script text and send the selection.", "DigitalStudio AI");
             return;
         }
@@ -69,7 +69,7 @@ final class AssistantActions {
         show(project, text, target, target.context, false);
     }
 
-    private static void show(Project project, String text, SelectionTarget target,
+    static void show(Project project, String text, SelectionTarget target,
                              RequestContext context, boolean suggest) {
         ToolWindow window = ToolWindowManager.getInstance(project)
                 .getToolWindow(AssistantToolWindow.ID);
