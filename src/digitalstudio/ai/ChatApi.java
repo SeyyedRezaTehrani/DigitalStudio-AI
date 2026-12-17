@@ -21,11 +21,15 @@ final class ChatApi {
     private ChatApi() {
     }
 
+    static boolean isLoopbackHost(String host) {
+        return "localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host)
+                || "[::1]".equals(host);
+    }
+
     static URL endpoint(String baseUrl) throws MalformedURLException {
         URL base = new URL(baseUrl.trim());
         String host = base.getHost();
-        boolean loopback = "localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host)
-                || "[::1]".equals(host);
+        boolean loopback = isLoopbackHost(host);
         boolean https = "https".equalsIgnoreCase(base.getProtocol());
         boolean localHttp = "http".equalsIgnoreCase(base.getProtocol()) && loopback;
         if ((!https && !localHttp) || host.isEmpty() || base.getUserInfo() != null
