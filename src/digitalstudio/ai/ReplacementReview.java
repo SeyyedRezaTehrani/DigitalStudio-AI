@@ -19,11 +19,13 @@ final class ReplacementReview extends DialogWrapper {
     private final SelectionTarget target;
     private final String replacement;
     private boolean applied;
+    private final java.util.function.BooleanSupplier stillCurrent;
 
-    ReplacementReview(SelectionTarget target, String replacement) {
+    ReplacementReview(SelectionTarget target, String replacement, java.util.function.BooleanSupplier stillCurrent) {
         super(target.project);
         this.target = target;
         this.replacement = replacement;
+        this.stillCurrent = stillCurrent;
         setTitle("Review AI Replacement: " + target.name());
         setOKButtonText("Apply replacement");
         diff = DiffManager.getInstance().createRequestPanel(target.project, getDisposable(), null);
@@ -50,7 +52,7 @@ final class ReplacementReview extends DialogWrapper {
         try {
             CommandProcessor.getInstance().executeCommand(target.commandProject(),
                     () -> ApplicationManager.getApplication().runWriteAction(() -> {
-                        if (target.canApply()) {
+                        if (stillCurrent.getAsBoolean() && target.canApply()) {
                             target.document.replaceString(target.start, target.end, replacement);
                             applied = true;
                         }
@@ -63,7 +65,7 @@ final class ReplacementReview extends DialogWrapper {
         }
         if (!applied) {
             Messages.showWarningDialog(target.project,
-                    "The document changed or is read-only. Select the text again and request a new edit.",
+                    "The selected target changed or is read-only. Select the text again and request a new edit.",
                     "DigitalStudio AI");
             return;
         }
