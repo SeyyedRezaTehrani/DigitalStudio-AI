@@ -4,6 +4,7 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.GridLayout;
 import java.io.IOException;
 import java.net.MalformedURLException;
@@ -14,6 +15,10 @@ import javax.net.ssl.SSLException;
 
 final class AssistantPanel extends JPanel {
     private static final long serialVersionUID = 1L;
+    private static final String PERSIAN_FONT_SAMPLE = "سلام فارسی پ چ ژ گ ک ی ۱۲۳";
+    private static final String[] FONT_FAMILIES = {
+        "Tahoma", "Segoe UI", "Arial", "Noto Sans Arabic", Font.DIALOG
+    };
     private final JTextArea selection = createTextArea(false, 5);
     private final JTextArea prompt = createTextArea(true, 4);
     private final JTextArea response = createTextArea(false, 8);
@@ -22,6 +27,11 @@ final class AssistantPanel extends JPanel {
     private final JPasswordField apiKey = new JPasswordField();
     private final JButton send = new JButton("Send to model");
     private final JButton preview = new JButton("Preview (offline)");
+    private final JButton requestEdit = new JButton("Suggest edit");
+    private final JButton review = new JButton("Review diff");
+    private SelectionTarget target;
+    private String proposedReplacement;
+    private boolean requestPending;
     private final JLabel selectionStatus = new JLabel("Select code in the editor and use Send Selection to DigitalStudio AI.");
 
     AssistantPanel() {
@@ -41,23 +51,33 @@ final class AssistantPanel extends JPanel {
         fields.add(Box.createVerticalStrut(8));
         fields.add(textSection("Instruction", prompt));
         fields.add(Box.createVerticalStrut(8));
-        send.addActionListener(event -> sendRequest());
+        send.addActionListener(event -> sendRequest(false));
+        requestEdit.addActionListener(event -> sendRequest(true));
+        review.addActionListener(event -> reviewReplacement());
+        updateButtons();
         preview.addActionListener(event -> showPreview());
         JPanel controls = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING, 4, 0));
         controls.add(preview);
         controls.add(send);
+        JPanel editControls = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING, 4, 0));
+        editControls.add(requestEdit);
+        editControls.add(review);
         fields.add(controls);
+        fields.add(editControls);
         add(fields, BorderLayout.NORTH);
         add(textSection("Response", response), BorderLayout.CENTER);
     }
 
-    void setSelection(String text) {
+    void setSelection(String text, SelectionTarget newTarget) {
+        target = newTarget;
+        proposedReplacement = null;
+        updateButtons();
         selection.setText(text == null ? "" : text);
         selection.setCaretPosition(0);
         selectionStatus.setText(text == null || text.isEmpty()
                 ? "No text selected."
                 : "Characters selected: " + text.codePointCount(0, text.length()));
-        if (send.isEnabled()) {
+        if (!requestPending) {
             response.setText("");
         }
         prompt.requestFocusInWindow();
@@ -70,10 +90,36 @@ final class AssistantPanel extends JPanel {
         fields.add(input);
     }
 
-    private void sendRequest() {
+    private void updateButtons() {
+        send.setEnabled(!requestPending);
+        preview.setEnabled(!requestPending);
+        requestEdit.setEnabled(!requestPending && target != null);
+        review.setEnabled(!requestPending && target != null && proposedReplacement != null);
+    }
+
+    private void reviewReplacement() {
+        if (target == null || proposedReplacement == null) {
+            return;
+        }
+        if (!target.canApply()) {
+            response.setText("The file changed or is read-only. Select the text again and request a new edit.");
+            proposedReplacement = null;
+        } else if (new ReplacementReview(target, proposedReplacement).showAndGet()) {
+            setSelection(null, null);
+            response.setText("Replacement applied. Use the editor's Undo command to undo it.");
+        }
+        updateButtons();
+    }
+
+    private void sendRequest(boolean edit) {
         String instruction = prompt.getText().trim();
         String selectedText = selection.getText();
         String modelId = model.getText().trim();
+        SelectionTarget requestTarget = target;
+        if (edit && (requestTarget == null || !requestTarget.canApply())) {
+            response.setText("Select text in a writable file and use Send Selection to DigitalStudio AI.");
+            return;
+        }
         if (instruction.isEmpty() || modelId.isEmpty()) {
             response.setText("Enter a model ID and an instruction.");
             return;
@@ -101,19 +147,41 @@ final class AssistantPanel extends JPanel {
             response.setText("Enter the API key on one line.");
             return;
         }
-        send.setEnabled(false);
-        preview.setEnabled(false);
+        String requestInstruction = edit
+                ? "Rewrite only the selected text according to the instruction below. "
+                  + "Return a JSON object with exactly one string field named replacement. "
+                  + "Put the complete replacement text in that field, preserving indentation as appropriate. "
+                  + "Do not include explanations or Markdown.\n\nInstruction:\n" + instruction
+                : instruction;
+        proposedReplacement = null;
+        requestPending = true;
+        updateButtons();
         response.setText("Waiting for " + modelId + "…");
         new SwingWorker<String, Void>() {
             @Override
             protected String doInBackground() throws IOException {
-                return ChatApi.complete(url, modelId, key, instruction, selectedText);
+                return ChatApi.complete(url, modelId, key, requestInstruction, selectedText);
             }
 
             @Override
             protected void done() {
                 try {
-                    response.setText(get());
+                    String reply = get();
+                    if (!edit) {
+                        response.setText(reply);
+                    } else if (requestTarget != target || !requestTarget.canApply()) {
+                        response.setText("The selection or file changed. Request a new edit.");
+                    } else {
+                        String replacement = ReplacementResponse.parse(reply);
+                        if (replacement == null) {
+                            response.setText("The model did not return an applicable replacement.\n\n" + reply);
+                        } else if (requestTarget.text.equals(replacement)) {
+                            response.setText("The model proposed no change.");
+                        } else {
+                            proposedReplacement = replacement;
+                            response.setText("Replacement ready. Use Review diff to compare and apply it.");
+                        }
+                    }
                 } catch (InterruptedException exception) {
                     Thread.currentThread().interrupt();
                     response.setText("Request interrupted.");
@@ -132,8 +200,8 @@ final class AssistantPanel extends JPanel {
                     }
                 } finally {
                     response.setCaretPosition(0);
-                    send.setEnabled(true);
-                    preview.setEnabled(true);
+                    requestPending = false;
+                    updateButtons();
                 }
             }
         }.execute();
@@ -166,9 +234,26 @@ final class AssistantPanel extends JPanel {
 
     private static JTextArea createTextArea(boolean editable, int rows) {
         JTextArea area = new JTextArea(rows, 20);
+        area.setFont(textFont(area.getFont()));
         area.setEditable(editable);
         area.setLineWrap(true);
         area.setWrapStyleWord(true);
         return area;
     }
+
+    static Font textFont(Font preferred) {
+        if (preferred.canDisplayUpTo(PERSIAN_FONT_SAMPLE) == -1) {
+            return preferred;
+        }
+        for (String family : FONT_FAMILIES) {
+            Font candidate = new Font(family, preferred.getStyle(), preferred.getSize())
+                    .deriveFont(preferred.getSize2D());
+            if (candidate.canDisplayUpTo(PERSIAN_FONT_SAMPLE) == -1) {
+                return candidate;
+            }
+        }
+        return new Font(Font.DIALOG, preferred.getStyle(), preferred.getSize())
+                .deriveFont(preferred.getSize2D());
+    }
+
 }
