@@ -1,15 +1,19 @@
 <idea-plugin>
   <id>digitalstudio.ai.selection.probe</id>
-  <name>DigitalStudio AI Probe</name>
-  <version>0.1.0</version>
+  <name>DigitalStudio AI</name>
+  <version>0.2.0</version>
   <vendor>DigitalStudio AI Project</vendor>
-  <description>Checks access to the editor selection without network requests or file edits.</description>
+  <description>Shows the selected editor text and previews an instruction locally.</description>
   <idea-version since-build="171" until-build="171.*"/>
   <depends>com.intellij.modules.platform</depends>
+  <extensions defaultExtensionNs="com.intellij">
+    <toolWindow id="DigitalStudio AI" anchor="right"
+                factoryClass="digitalstudio.ai.AssistantToolWindow"/>
+  </extensions>
   <actions>
-    <action id="DigitalStudioAI.SelectionProbe"
-            class="digitalstudio.ai.SelectionProbeAction"
-            text="DigitalStudio AI Probe">
+    <action id="DigitalStudioAI.SendSelection"
+            class="digitalstudio.ai.SendSelectionAction"
+            text="Send Selection to DigitalStudio AI">
       <add-to-group group-id="ToolsMenu" anchor="last"/>
       <add-to-group group-id="EditorPopupMenu" anchor="last"/>
     </action>
