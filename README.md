@@ -1,13 +1,13 @@
-# DigitalStudio AI 0.8.0
+# DigitalStudio AI 0.8.1
 
-Install the release JAR using **Settings â†’ Plugins â†’ Install plugin from disk** and restart DigitalStudio. The release targets DigitalStudio build `IC-171.3780.107` and Java 8.
+Install the release JAR using **Settings → Plugins → Install plugin from disk** and restart DigitalStudio. The release targets DigitalStudio build `IC-171.3780.107` and Java 8.
 
 | Where | Commands |
 | --- | --- |
 | Source editor | **Send Selection to DigitalStudio AI** and **Send Whole File to DigitalStudio AI** |
 | Embedded IntelliJ script editor | **Send Selection**, **Send Whole Script**, and **Suggest Improvement** in the right-click menu |
 | Project tree or editor tab | **Send Whole File to DigitalStudio AI** |
-| DigitalStudio AI panel | **Load open tab**, **Choose fileâ€¦**, and **Paste code** |
+| DigitalStudio AI panel | **Load open tab**, **Choose file…**, and **Paste code** |
 
 In an embedded editor, click inside the script before using a shortcut.
 
@@ -34,7 +34,7 @@ Both **Send to model** and **Suggest improvement** give the model the editor sco
 
 The script command captures only the embedded document and rejects an XML container. The plugin checks that the document remains writable and unchanged before applying the proposed replacement. **Apply replacement** edits the captured document as one IDE command, which supports the editor's Undo. Use DigitalStudio's usual save workflow for the form.
 
-The right-click integration adds a **DigitalStudio AI** submenu to the embedded IntelliJ editorâ€™s registered action group. The existing editor actions are included when the plugin needs to build the popup. For browser editors such as Monaco, use the panel to load the open file or choose a saved file. Save browser edits before loading the whole file. For unsaved code, select it in the browser editor, copy it, then use **Paste code**. The panel uses the open tab as the language hint for pasted code. Monaco controls its own right-click menu. Suggestions for pasted text and files loaded without an IntelliJ text editor appear in **Response** for manual use. `Ctrl+Alt+I` gives the AI action priority inside embedded IntelliJ editors. In Source, the default keymap also assigns it to Auto-Indent Lines. To invoke **Suggest Improvement** there, use the **Tools** menu or configure another binding in **Settings â†’ Keymap**.
+The right-click integration adds a **DigitalStudio AI** submenu to the embedded IntelliJ editor’s registered action group. The existing editor actions are included when the plugin needs to build the popup. For browser editors such as Monaco, use the panel to load the open file or choose a saved file. Save browser edits before loading the whole file. For unsaved code, select it in the browser editor, copy it, then use **Paste code**. The panel uses the open tab as the language hint for pasted code. Monaco controls its own right-click menu. Suggestions for pasted text and files loaded without an IntelliJ text editor appear in **Response** for manual use. `Ctrl+Alt+I` gives the AI action priority inside embedded IntelliJ editors. In Source, the default keymap also assigns it to Auto-Indent Lines. To invoke **Suggest Improvement** there, use the **Tools** menu or configure another binding in **Settings → Keymap**.
 
 The plugin processes one file, script, or selection per request, up to 120,000 Java characters for files and 24,000 for scripts or fragments. Profile metadata is persisted; API keys use the IDE PasswordSafe policy.
 
@@ -49,6 +49,17 @@ To build from source on Windows, run `.\Build-Assistant.ps1` from the extracted 
 - Use Project Rules is opt-in. The root .digitalstudio-ai.md is read as UTF-8 (32 KiB maximum), included in offline preview and disclosed in external request confirmation. Do not put secrets in this file.
 - Open in Browser (HTML) produces a local, escaped RTL report with LTR fenced code blocks. It uses basic heading and code-block formatting, not a full Markdown engine. Temporary reports may remain if the IDE crashes.
 
+## 0.8.1 stability and security update
+
+- Loading another selection or file immediately cancels and detaches the old request. Stale streaming, preview and completion callbacks cannot update the new request. Stop retains the displayed partial text; the provider may continue processing remotely.
+- Changing the API URL clears the key field, even when changing back; re-enter the intended key. Saving a changed URL writes the new credential before removing the old entry. A failed cleanup produces a warning. Delete Profile confirms removal and removes the credential before deleting metadata; the last profile cannot be deleted. Credential mutations are serialized across panels. PasswordSafe behavior still depends on IDE policy and availability.
+- Both streaming and non-streaming replies require explicit `finish_reason: stop` for a replacement. `[DONE]` alone is not sufficient. Incomplete text is displayed with a warning and cannot be applied, including when a provider omits the finish reason. Chat and Code Review preserve token-limited text. For compatibility, disable Streaming if your provider does not implement SSE.
+- Replacement JSON must contain exactly one string property `replacement`, with no duplicate/extra fields or trailing content. Empty replacements are rejected. The selected document and request must remain current when Apply is clicked. This is structural validation, not a proof of Groovy correctness.
+- Project rules are read off the Swing EDT for both requests and preview; the confirmation discloses possible inclusion before the file is read. Reading errors prevent sending. Rules are UTF-8, max 32 KiB, and must be regular files, not links.
+- HTML line endings are normalized. Local temporary reports are scheduled for deletion after 30 minutes and on normal JVM exit; failed exports are cleaned immediately where possible. Files may remain after a crash or deletion failure; save a separate copy if needed.
+- Double-click `Build-Assistant.bat` in the extracted source directory. The old JAR is removed before compilation and the new JAR is published only after packaging and archive validation. Output remains `build\DigitalStudio-AI.jar`.
+- Optional regression tests (no external API calls): `.\Build-Assistant.ps1 -RunTests` or `Build-Assistant.bat "D:\DigitalStudio" --test`. Test classes are not included in the plugin JAR.
+
 ## Validation status
 
-Source reconstructed from the supplied 0.7.0 text export. Build against the actual DigitalStudio 171 libraries and test the IDE integration before deploying. No release JAR is included.
+Based on the supplied 0.8.0 source archive. Build against the actual DigitalStudio 171 libraries and test the IDE integration before deploying. The delivered archive contains source and build scripts, not a release JAR. See VALIDATION.md for the exact checks performed.
