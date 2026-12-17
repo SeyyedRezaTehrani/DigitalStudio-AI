@@ -30,6 +30,7 @@ final class AssistantPanel extends JPanel {
     private final JButton requestEdit = new JButton("Suggest improvement");
     private final JButton review = new JButton("Review diff");
     private SelectionTarget target;
+    private RequestContext requestContext;
     private String proposedReplacement;
     private boolean requestPending;
     private final JLabel selectionStatus = new JLabel("Use the editor or Project context menu.");
@@ -70,8 +71,9 @@ final class AssistantPanel extends JPanel {
         add(textSection("Response", response), BorderLayout.CENTER);
     }
 
-    void setSelection(String text, SelectionTarget newTarget) {
+    void setSelection(String text, SelectionTarget newTarget, RequestContext newContext) {
         target = newTarget;
+        requestContext = newContext;
         proposedReplacement = null;
         updateButtons();
         selection.setText(text == null ? "" : text);
@@ -79,7 +81,9 @@ final class AssistantPanel extends JPanel {
         selectionStatus.setText(text == null || text.isEmpty()
                 ? "No text selected."
                 : (target == null ? "Selection" : target.scope.label + ": " + target.name())
-                    + " | Characters: " + text.codePointCount(0, text.length()));
+                    + " | Characters: " + text.codePointCount(0, text.length())
+                    + (newContext != null && newContext.language != null ? " | " + newContext.language : ""));
+        selectionStatus.setToolTipText(newContext == null ? null : newContext.path);
         if (!requestPending) {
             response.setText("");
         }
@@ -108,7 +112,7 @@ final class AssistantPanel extends JPanel {
             response.setText("The file changed or is read-only. Select the text again and request a new edit.");
             proposedReplacement = null;
         } else if (new ReplacementReview(target, proposedReplacement).showAndGet()) {
-            setSelection(null, null);
+            setSelection(null, null, null);
             response.setText("Replacement applied. Use the editor's Undo command to undo it.");
         }
         updateButtons();
@@ -157,7 +161,9 @@ final class AssistantPanel extends JPanel {
                 "Send the instruction and "
                         + (requestTarget == null ? "the selected text"
                             : requestTarget.scope.label.toLowerCase(java.util.Locale.ROOT))
-                        + " to " + url.getHost() + "?",
+                        + " to " + url.getHost() + "?"
+                        + (requestContext != null && requestContext.path != null
+                            ? "\nFile context: " + requestContext.path : ""),
                 "Confirm external request", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) {
             return;
         }
@@ -179,6 +185,7 @@ final class AssistantPanel extends JPanel {
                   + "Put the complete replacement text in that field, preserving indentation as appropriate. "
                   + "Do not include explanations or Markdown.\n\nInstruction:\n" + instruction
                 : instruction;
+        String contextualInstruction = withEditorContext(requestInstruction);
         proposedReplacement = null;
         requestPending = true;
         updateButtons();
@@ -186,7 +193,7 @@ final class AssistantPanel extends JPanel {
         new SwingWorker<String, Void>() {
             @Override
             protected String doInBackground() throws IOException {
-                return ChatApi.complete(url, modelId, key, requestInstruction, selectedText);
+                return ChatApi.complete(url, modelId, key, contextualInstruction, selectedText);
             }
 
             @Override
@@ -236,6 +243,12 @@ final class AssistantPanel extends JPanel {
         }.execute();
     }
 
+    private String withEditorContext(String instruction) {
+        return requestContext == null
+                ? "Preserve the original language and syntax of any code you modify.\n\n" + instruction
+                : requestContext.addTo(instruction);
+    }
+
     private void showPreview() {
         String instruction = prompt.getText().trim();
         if (instruction.isEmpty()) {
@@ -245,7 +258,7 @@ final class AssistantPanel extends JPanel {
         }
         String text = selection.getText();
         response.setText("Offline preview. No request was sent.\n\n"
-                + "Instruction:\n" + instruction + "\n\n"
+                + withEditorContext(instruction) + "\n\n"
                 + "Selected text:\n" + (text.isEmpty() ? "(none)" : text));
         response.setCaretPosition(0);
     }
