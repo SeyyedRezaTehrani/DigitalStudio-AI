@@ -152,6 +152,12 @@ final class RequestContext {
         if (embedded) {
             context.append("\nPreserve DigitalStudio APIs and runtime bindings when editing the script.");
         }
+        if ("Groovy".equalsIgnoreCase(language)) {
+            context.append("\nTarget Huawei DigitalStudio Groovy on Java 8. Respect dynamic bindings, "
+                    + "BigDecimal arithmetic and null-safe access. Preserve $BC, $BS, callBusinessService, "
+                    + "getContextAccessor, getNowDate, log, injected variables and the resp contract where present. "
+                    + "Keep query keys and scalar versus list argument shapes. Never assume a service lookup is pure.");
+        }
         return context.append("\n\n").append(instruction).toString();
     }
 }
