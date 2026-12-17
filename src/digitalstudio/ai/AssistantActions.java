@@ -66,7 +66,7 @@ final class AssistantActions {
     }
 
     static void show(Project project, String text, SelectionTarget target) {
-        show(project, text, target, target.context, false);
+        show(project, text, target, target == null ? null : target.context, false);
     }
 
     static void show(Project project, String text, SelectionTarget target,
