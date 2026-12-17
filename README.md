@@ -72,4 +72,4 @@ Completion reasons `stop` and `length` are now case-insensitive in both streamin
 
 - **Reza Tehrani**
 - GitHub: <https://github.com/SeyyedRezaTehrani>
-- Email: r.tehrani@behsacorp.com
+- Email: rezatehrani72@gmail.com
