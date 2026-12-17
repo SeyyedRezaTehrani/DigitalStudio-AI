@@ -13,6 +13,9 @@ if (-not (Test-Path -LiteralPath (Join-Path $libraryPath 'openapi.jar'))) {
 $buildPath = Join-Path $PSScriptRoot 'build'
 $classes = Join-Path $buildPath 'classes'
 $package = Join-Path $buildPath 'DigitalStudio-AI.jar'
+if (Test-Path -LiteralPath $classes) {
+    Remove-Item -LiteralPath $classes -Recurse -Force
+}
 New-Item -ItemType Directory -Force -Path $classes | Out-Null
 $sourceFiles = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'src') -Filter '*.java' -Recurse -File | Select-Object -ExpandProperty FullName)
 & $compiler '--release' '8' '-encoding' 'UTF-8' '-classpath' (Join-Path $libraryPath '*') '-d' $classes @sourceFiles
