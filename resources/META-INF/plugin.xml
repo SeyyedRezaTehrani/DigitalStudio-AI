@@ -1,9 +1,9 @@
 <idea-plugin>
   <id>digitalstudio.ai.selection.probe</id>
   <name>DigitalStudio AI</name>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
   <vendor>DigitalStudio AI Project</vendor>
-  <description>Shows the selected editor text and previews an instruction locally.</description>
+  <description>Sends an instruction and the selected editor text to a configured chat API.</description>
   <idea-version since-build="171" until-build="171.*"/>
   <depends>com.intellij.modules.platform</depends>
   <extensions defaultExtensionNs="com.intellij">
