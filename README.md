@@ -67,3 +67,9 @@ Based on the supplied 0.8.0 source archive. Build against the actual DigitalStud
 ## 0.8.2 provider compatibility
 
 Completion reasons `stop` and `length` are now case-insensitive in both streaming and non-streaming results. Missing or unknown reasons still cannot authorize replacement. All 0.8.1 safeguards remain unchanged.
+
+## Author
+
+- **Reza Tehrani**
+- GitHub: <https://github.com/SeyyedRezaTehrani>
+- Email: r.tehrani@behsacorp.com
