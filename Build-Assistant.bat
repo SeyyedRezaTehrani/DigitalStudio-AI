@@ -1,11 +1,16 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0"
-title DigitalStudio AI 0.8.0 - Build JAR
+title DigitalStudio AI 0.8.1 - Build JAR
 set "DS_HOME=D:\DigitalStudio"
 if not "%~1"=="" set "DS_HOME=%~1"
 if not exist "%~dp0Build-Assistant.ps1" (
     echo ERROR: Put this BAT beside Build-Assistant.ps1 in the extracted source folder.
+    goto :fail
+)
+if exist "%~dp0build\DigitalStudio-AI.jar" del /f /q "%~dp0build\DigitalStudio-AI.jar"
+if exist "%~dp0build\DigitalStudio-AI.jar" (
+    echo ERROR: Cannot remove previous JAR. Close the program using it and retry.
     goto :fail
 )
 if not exist "%DS_HOME%\lib\openapi.jar" (
@@ -24,7 +29,9 @@ if errorlevel 1 (
 )
 echo Building with DigitalStudio: "%DS_HOME%"
 javac -version
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Build-Assistant.ps1" -DigitalStudioHome "%DS_HOME%"
+set "TEST_FLAG="
+if /i "%~2"=="--test" set "TEST_FLAG=-RunTests"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Build-Assistant.ps1" -DigitalStudioHome "%DS_HOME%" %TEST_FLAG%
 if errorlevel 1 goto :fail
 if not exist "%~dp0build\DigitalStudio-AI.jar" goto :fail
 echo.
