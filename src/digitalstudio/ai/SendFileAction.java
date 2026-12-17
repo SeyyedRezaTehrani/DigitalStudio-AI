@@ -1,5 +1,6 @@
 package digitalstudio.ai;
 
+import com.intellij.openapi.actionSystem.ActionPlaces;
 import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.CommonDataKeys;
@@ -39,6 +40,8 @@ public final class SendFileAction extends AnAction {
                     "DigitalStudio AI");
             return;
         }
-        AssistantActions.show(project, target.text, target);
+        boolean webTab = ActionPlaces.EDITOR_TAB_POPUP.equals(event.getPlace())
+                && !PanelFileInput.hasTextEditor(project, file);
+        AssistantActions.show(project, target.text, webTab ? null : target, target.context, false);
     }
 }
