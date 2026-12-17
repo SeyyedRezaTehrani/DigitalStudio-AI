@@ -18,13 +18,14 @@ public final class SendSelectionAction extends AnAction {
         }
         Editor editor = event.getData(CommonDataKeys.EDITOR);
         String selection = editor == null ? null : editor.getSelectionModel().getSelectedText();
+        SelectionTarget target = SelectionTarget.capture(project, editor);
         ToolWindow window = ToolWindowManager.getInstance(project)
                 .getToolWindow(AssistantToolWindow.ID);
         if (window != null) {
             window.activate(() -> {
                 Content content = window.getContentManager().getSelectedContent();
                 if (content != null && content.getComponent() instanceof AssistantPanel) {
-                    ((AssistantPanel) content.getComponent()).setSelection(selection);
+                    ((AssistantPanel) content.getComponent()).setSelection(selection, target);
                 }
             });
         }
