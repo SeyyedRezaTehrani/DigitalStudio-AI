@@ -65,8 +65,12 @@ final class EditorContext {
             return false;
         }
         VirtualFile file = FileDocumentManager.getInstance().getFile(editor.getDocument());
-        return file == null || file instanceof LightVirtualFile
+        return isEditorFile(file)
                 || SwingUtilities.getAncestorOfClass(EditorTextField.class, editor.getComponent()) != null;
+    }
+
+    static boolean isEditorFile(VirtualFile file) {
+        return file == null || file instanceof LightVirtualFile || "BsOperationEditor".equals(file.getName());
     }
 
     private static boolean contains(Editor editor, Component component) {
