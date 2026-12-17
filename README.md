@@ -1,4 +1,4 @@
-# DigitalStudio AI 0.8.1
+# DigitalStudio AI 0.8.2
 
 Install the release JAR using **Settings → Plugins → Install plugin from disk** and restart DigitalStudio. The release targets DigitalStudio build `IC-171.3780.107` and Java 8.
 
@@ -63,3 +63,7 @@ To build from source on Windows, run `.\Build-Assistant.ps1` from the extracted 
 ## Validation status
 
 Based on the supplied 0.8.0 source archive. Build against the actual DigitalStudio 171 libraries and test the IDE integration before deploying. The delivered archive contains source and build scripts, not a release JAR. See VALIDATION.md for the exact checks performed.
+
+## 0.8.2 provider compatibility
+
+Completion reasons `stop` and `length` are now case-insensitive in both streaming and non-streaming results. Missing or unknown reasons still cannot authorize replacement. All 0.8.1 safeguards remain unchanged.
