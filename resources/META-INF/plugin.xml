@@ -1,0 +1,17 @@
+<idea-plugin>
+  <id>digitalstudio.ai.selection.probe</id>
+  <name>DigitalStudio AI Probe</name>
+  <version>0.1.0</version>
+  <vendor>DigitalStudio AI Project</vendor>
+  <description>Checks access to the editor selection without network requests or file edits.</description>
+  <idea-version since-build="171" until-build="171.*"/>
+  <depends>com.intellij.modules.platform</depends>
+  <actions>
+    <action id="DigitalStudioAI.SelectionProbe"
+            class="digitalstudio.ai.SelectionProbeAction"
+            text="DigitalStudio AI Probe">
+      <add-to-group group-id="ToolsMenu" anchor="last"/>
+      <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+    </action>
+  </actions>
+</idea-plugin>
