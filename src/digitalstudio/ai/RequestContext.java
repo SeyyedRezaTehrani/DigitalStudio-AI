@@ -7,7 +7,6 @@ import com.intellij.openapi.fileTypes.LanguageFileType;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.VfsUtilCore;
 import com.intellij.openapi.vfs.VirtualFile;
-import com.intellij.testFramework.LightVirtualFile;
 
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -18,12 +17,15 @@ final class RequestContext {
             "<(?:[\\w.-]+:)?script(?=[\\s>])[^>]*>\\s*<!\\[CDATA\\[(.*?)\\]\\]>", Pattern.DOTALL);
     final String language;
     final String path;
-    private final SelectionTarget.Scope scope;
+    final String editorName;
+    final SelectionTarget.Scope scope;
     private final boolean embedded;
 
-    private RequestContext(String language, String path, SelectionTarget.Scope scope, boolean embedded) {
+    private RequestContext(String language, String path, String editorName,
+                           SelectionTarget.Scope scope, boolean embedded) {
         this.language = language;
         this.path = path;
+        this.editorName = editorName;
         this.scope = scope;
         this.embedded = embedded;
     }
@@ -35,17 +37,23 @@ final class RequestContext {
                 && insideScript(document.getCharsSequence(), start, end)) {
             language = "Groovy";
         }
-        if (language == null && embedded) {
+        if (embedded && (language == null || "Grace".equalsIgnoreCase(language))) {
             language = "Groovy";
         }
 
         VirtualFile contextFile = file;
-        if (embedded && (file == null || file instanceof LightVirtualFile)) {
+        String editorName = null;
+        if (embedded && EditorContext.isEditorFile(file)) {
+            editorName = file == null ? null : file.getName();
             FileEditorManager manager = FileEditorManager.getInstance(project);
             VirtualFile[] selected = manager == null ? new VirtualFile[0] : manager.getSelectedFiles();
-            contextFile = selected.length == 1 && !(selected[0] instanceof LightVirtualFile) ? selected[0] : null;
+            contextFile = selected.length == 1 && !EditorContext.isEditorFile(selected[0]) ? selected[0] : null;
         }
-        return new RequestContext(language, relativePath(project, contextFile), scope, embedded);
+        return new RequestContext(language, relativePath(project, contextFile), editorName, scope, embedded);
+    }
+
+    static RequestContext forFile(Project project, VirtualFile file, SelectionTarget.Scope scope) {
+        return new RequestContext(languageOf(file), relativePath(project, file), null, scope, false);
     }
 
     static boolean insideScript(CharSequence source, int start, int end) {
@@ -73,6 +81,25 @@ final class RequestContext {
         String extension = file.getExtension();
         if (extension != null) {
             switch (extension.toLowerCase(Locale.ROOT)) {
+                case "js":
+                case "mjs":
+                case "cjs":
+                    return "JavaScript";
+                case "jsx":
+                    return "JSX (JavaScript)";
+                case "ts":
+                case "mts":
+                case "cts":
+                    return "TypeScript";
+                case "tsx":
+                    return "TSX (TypeScript)";
+                case "css":
+                    return "CSS";
+                case "html":
+                case "htm":
+                    return "HTML";
+                case "json":
+                    return "JSON";
                 case "groovy":
                 case "gvy":
                 case "gy":
@@ -99,6 +126,11 @@ final class RequestContext {
         return (path == null ? file.getName() : path).replace('\r', ' ').replace('\n', ' ');
     }
 
+    String label() {
+        return scope == SelectionTarget.Scope.FILE && path != null
+                ? scope.label + ": " + path.substring(path.lastIndexOf('/') + 1) : scope.label;
+    }
+
     String addTo(String instruction) {
         StringBuilder context = new StringBuilder("DigitalStudio editor context\n");
         context.append("Scope: ").append(scope.label);
@@ -108,11 +140,17 @@ final class RequestContext {
         if (path != null) {
             context.append("\nFile path: ").append(path);
         }
+        if (editorName != null) {
+            context.append("\nEditor: ").append(editorName.replace('\r', ' ').replace('\n', ' '));
+        }
         if (language != null) {
             context.append("\nLanguage: ").append(language);
             context.append("\nUse this language for any code you generate unless the user explicitly requests a translation.");
         } else {
             context.append("\nPreserve the original language and syntax of any code you modify.");
+        }
+        if (embedded) {
+            context.append("\nPreserve DigitalStudio APIs and runtime bindings when editing the script.");
         }
         return context.append("\n\n").append(instruction).toString();
     }
