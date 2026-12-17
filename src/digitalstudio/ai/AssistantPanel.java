@@ -41,10 +41,6 @@ final class AssistantPanel extends JPanel {
     private final JLabel languageStatus = new JLabel();
     private final JCheckBox openReview = new JCheckBox("Open diff when ready", true);
 
-    AssistantPanel() {
-        this(null);
-    }
-
     AssistantPanel(Project project) {
         super(new BorderLayout(0, 8));
         setBorder(new EmptyBorder(10, 10, 10, 10));
@@ -222,8 +218,7 @@ final class AssistantPanel extends JPanel {
             response.setText("Enter a valid HTTPS base URL or a local HTTP URL.");
             return;
         }
-        boolean local = "localhost".equalsIgnoreCase(url.getHost())
-                || "127.0.0.1".equals(url.getHost()) || "[::1]".equals(url.getHost());
+        boolean local = ChatApi.isLoopbackHost(url.getHost());
         if (!local && JOptionPane.showConfirmDialog(this,
                 "Send the instruction and "
                         + (requestContext == null ? "the selected text"
