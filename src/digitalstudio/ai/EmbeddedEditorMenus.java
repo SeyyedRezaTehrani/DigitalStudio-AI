@@ -1,32 +1,38 @@
 package digitalstudio.ai;
 
 import com.intellij.ide.DataManager;
+import com.intellij.ide.IdeEventQueue;
+import com.intellij.openapi.Disposable;
+import com.intellij.openapi.actionSystem.ActionGroup;
+import com.intellij.openapi.actionSystem.ActionManager;
+import com.intellij.openapi.actionSystem.AnAction;
+import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.CommonDataKeys;
+import com.intellij.openapi.actionSystem.DataContext;
+import com.intellij.openapi.actionSystem.DefaultActionGroup;
 import com.intellij.openapi.components.ApplicationComponent;
 import com.intellij.openapi.editor.Editor;
+import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.Disposer;
 
-import javax.swing.JMenu;
-import javax.swing.JMenuItem;
-import javax.swing.JPopupMenu;
-import javax.swing.MenuElement;
-import javax.swing.MenuSelectionManager;
-import javax.swing.event.ChangeListener;
+import java.awt.AWTEvent;
 import java.awt.Component;
+import java.awt.event.MouseEvent;
 import java.util.function.BiConsumer;
+import javax.swing.SwingUtilities;
 
 public final class EmbeddedEditorMenus implements ApplicationComponent {
-    private static final String MENU = "DigitalStudio AI";
-    private final ChangeListener listener = event -> addEditorMenu((MenuSelectionManager) event.getSource());
+    private final Disposable dispatcherLifetime = Disposer.newDisposable();
 
     @Override
     public void initComponent() {
-        MenuSelectionManager.defaultManager().addChangeListener(listener);
+        IdeEventQueue.getInstance().addDispatcher(this::dispatchPopup, dispatcherLifetime);
     }
 
     @Override
     public void disposeComponent() {
-        MenuSelectionManager.defaultManager().removeChangeListener(listener);
+        Disposer.dispose(dispatcherLifetime);
     }
 
     @Override
@@ -34,42 +40,70 @@ public final class EmbeddedEditorMenus implements ApplicationComponent {
         return "DigitalStudioAI.EmbeddedEditorMenus";
     }
 
-    private void addEditorMenu(MenuSelectionManager manager) {
-        MenuElement[] path = manager.getSelectedPath();
-        if (path.length != 1 || !(path[0] instanceof JPopupMenu)) {
-            return;
+    private boolean dispatchPopup(AWTEvent event) {
+        if (!(event instanceof MouseEvent)) {
+            return false;
         }
-        JPopupMenu popup = (JPopupMenu) path[0];
-        if (!EditorContext.embedded(EditorContext.at(popup.getInvoker(), null))) {
-            return;
+        MouseEvent mouse = (MouseEvent) event;
+        int id = mouse.getID();
+        if ((id != MouseEvent.MOUSE_PRESSED && id != MouseEvent.MOUSE_RELEASED
+                && id != MouseEvent.MOUSE_CLICKED)
+                || (!mouse.isPopupTrigger() && !SwingUtilities.isRightMouseButton(mouse))) {
+            return false;
+        }
+        Component component = mouse.getComponent();
+        Editor editor = EditorContext.at(component, null);
+        if (!EditorContext.embedded(editor) || editor.isViewer() || !component.isShowing()) {
+            return false;
         }
 
-        for (Component component : popup.getComponents()) {
-            if (component instanceof JMenuItem) {
-                String text = ((JMenuItem) component).getText();
-                if (MENU.equals(text) || "Send Whole Script to DigitalStudio AI".equals(text)) {
-                    return;
+        DataContext context = DataManager.getInstance().getDataContext(component);
+        Project project = EditorContext.project(CommonDataKeys.PROJECT.getData(context), editor);
+        if (project == null) {
+            return false;
+        }
+
+        if (mouse.isPopupTrigger()) {
+            showPopup(mouse, context, project, editor);
+        }
+        return true;
+    }
+
+    private static void showPopup(MouseEvent mouse, DataContext context, Project project, Editor editor) {
+        ActionManager actions = ActionManager.getInstance();
+        DefaultActionGroup popup = new DefaultActionGroup();
+        String groupId = editor instanceof EditorEx ? ((EditorEx) editor).getContextMenuGroupId() : null;
+        AnAction configured = groupId == null ? null : actions.getAction(groupId);
+        if (!(configured instanceof ActionGroup)) {
+            configured = actions.getAction("BasicEditorPopupMenu");
+        }
+        if (configured instanceof ActionGroup) {
+            AnActionEvent menuEvent = AnActionEvent.createFromAnAction(configured, mouse, "EditorPopup", context);
+            for (AnAction child : ((ActionGroup) configured).getChildren(menuEvent)) {
+                String id = actions.getId(child);
+                if (id == null || !id.startsWith("DigitalStudioAI.")) {
+                    popup.add(child);
                 }
             }
         }
 
-        JMenu menu = new JMenu(MENU);
-        addItem(popup, menu, "Send Selection", AssistantActions::sendSelection);
-        addItem(popup, menu, "Send Whole Script", AssistantActions::sendScript);
-        addItem(popup, menu, "Suggest Improvement", AssistantActions::suggestImprovement);
-        popup.add(menu);
+        popup.addSeparator();
+        popup.add(command("Send Selection to DigitalStudio AI", project, editor, AssistantActions::sendSelection));
+        popup.add(command("Send Whole Script to DigitalStudio AI", project, editor, AssistantActions::sendScript));
+        popup.add(command("Suggest Improvement with DigitalStudio AI", project, editor,
+                AssistantActions::suggestImprovement));
+        actions.createActionPopupMenu("EditorPopup", popup).getComponent()
+                .show(mouse.getComponent(), mouse.getX(), mouse.getY());
     }
 
-    private static void addItem(JPopupMenu popup, JMenu menu, String text, BiConsumer<Project, Editor> action) {
-        JMenuItem item = new JMenuItem(text);
-        item.addActionListener(event -> {
-            Component invoker = popup.getInvoker();
-            Editor editor = EditorContext.at(invoker, null);
-            if (EditorContext.embedded(editor)) {
-                Project context = CommonDataKeys.PROJECT.getData(DataManager.getInstance().getDataContext(invoker));
-                action.accept(EditorContext.project(context, editor), editor);
+    private static AnAction command(String title, Project project, Editor editor, BiConsumer<Project, Editor> action) {
+        return new AnAction(title) {
+            @Override
+            public void actionPerformed(AnActionEvent event) {
+                if (!project.isDisposed() && !editor.isDisposed()) {
+                    action.accept(project, editor);
+                }
             }
-        });
-        menu.add(item);
+        };
     }
 }
