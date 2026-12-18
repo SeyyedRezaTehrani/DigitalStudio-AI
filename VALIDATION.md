@@ -1,3 +1,7 @@
+# 0.8.5 validation
+
+Based on 0.8.4 Diagnostics. Actual supplied log: event 786 stop; event 787 repeated stop with empty content and usage; rejected by old parser. Synthetic regression cases were added. Real Gson and DigitalStudio SDK are unavailable here; new protocol tests have not been executed. XML and archive integrity checked. Earlier validation below is historical.
+
 # DigitalStudio AI 0.8.2 — validation
 
 ## Current release checks
@@ -54,3 +58,7 @@ Expected output: `build\DigitalStudio-AI.jar`. Tests do not call any external AP
 - SseDiagnostics compiled with Java 8 target; independent smoke test passed for disabled logging, file creation, event writing and 512 KiB cap.
 - Full SDK/Gson build and live provider tests not performed. Historical checks above were not rerun.
 - Parser rejection intentionally retained.
+
+## 0.8.4 diagnostic retention
+- Compiled SseDiagnostics and DiagnosticRetentionTest with javac --release 8 and executed the test successfully: 20,000 simulated events, disabled logging, preserved header, omission marker, terminal and rejection lines, request end, and 523046-byte log below the 512 KiB cap.
+- Strict SSE parser unchanged. Full DigitalStudio SDK build and provider test not performed.
