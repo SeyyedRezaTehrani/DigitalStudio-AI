@@ -80,7 +80,25 @@ final class AssistantPanel extends SimpleToolWindowPanel {
     private final ProfileSession session = new ProfileSession();
     private final AssistantSettings settings = session.settings;
     private final JBTabbedPane tabs = new JBTabbedPane();
-    private final JButton profileSummary = new JButton();
+    private final JButton profileSummary = new JButton() {
+        @Override
+        public void updateUI() {
+            // The IDE button delegate paints a recessed face inside the component bounds.
+            setUI(new javax.swing.plaf.basic.BasicButtonUI());
+            setOpaque(true);
+            setRolloverEnabled(true);
+            setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(LINE), JBUI.Borders.empty(1, 8)));
+        }
+
+        @Override
+        public java.awt.Color getBackground() {
+            ButtonModel state = getModel();
+            if (state != null && state.isPressed()) return LINE;
+            if (hasFocus() || (state != null && state.isRollover())) return SURFACE;
+            return UIManager.getColor("ComboBox.background");
+        }
+    };
     private final JButton copyButton = responseButton("Copy", this::copyResponse);
     private final JButton htmlButton = responseButton("HTML", this::openHtml);
     private final JLabel flags = new JLabel();
@@ -262,7 +280,7 @@ final class AssistantPanel extends SimpleToolWindowPanel {
 
     private JPanel createContextStrip() {
         JPanel strip = new JPanel(new BorderLayout(8, 0));
-        // Stretch the mode control to the same row bounds as the profile button.
+        mode.setBorder(BorderFactory.createLineBorder(LINE));
         JPanel modeControls = new JPanel(new BorderLayout(4, 0));
         modeControls.setBorder(new EmptyBorder(0, 4, 0, 4));
         JLabel label = new JLabel("Improvement Mode");
@@ -270,8 +288,7 @@ final class AssistantPanel extends SimpleToolWindowPanel {
         modeControls.add(label, BorderLayout.WEST);
         modeControls.add(mode, BorderLayout.CENTER);
         strip.add(modeControls, BorderLayout.WEST);
-        profileSummary.setBorderPainted(false);
-        profileSummary.setContentAreaFilled(false);
+        profileSummary.setBorderPainted(true);
         profileSummary.setHorizontalAlignment(SwingConstants.RIGHT);
         profileSummary.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         profileSummary.getAccessibleContext().setAccessibleName("Active profile and model settings");
