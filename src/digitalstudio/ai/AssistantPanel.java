@@ -262,11 +262,13 @@ final class AssistantPanel extends SimpleToolWindowPanel {
 
     private JPanel createContextStrip() {
         JPanel strip = new JPanel(new BorderLayout(8, 0));
-        JPanel modeControls = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 0));
+        // Stretch the mode control to the same row bounds as the profile button.
+        JPanel modeControls = new JPanel(new BorderLayout(4, 0));
+        modeControls.setBorder(new EmptyBorder(0, 4, 0, 4));
         JLabel label = new JLabel("Improvement Mode");
         label.setLabelFor(mode);
-        modeControls.add(label);
-        modeControls.add(mode);
+        modeControls.add(label, BorderLayout.WEST);
+        modeControls.add(mode, BorderLayout.CENTER);
         strip.add(modeControls, BorderLayout.WEST);
         profileSummary.setBorderPainted(false);
         profileSummary.setContentAreaFilled(false);
