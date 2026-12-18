@@ -61,7 +61,7 @@
   <extensions defaultExtensionNs="com.intellij">
     <applicationService serviceImplementation="digitalstudio.ai.AssistantSettings"/>
     <actionPromoter implementation="digitalstudio.ai.EmbeddedShortcutPromoter"/>
-    <toolWindow id="DigitalStudio AI" anchor="right"
+    <toolWindow id="DigitalStudio AI" anchor="right" icon="/icons/brain.png"
                 factoryClass="digitalstudio.ai.AssistantToolWindow"/>
   </extensions>
   <application-components>
