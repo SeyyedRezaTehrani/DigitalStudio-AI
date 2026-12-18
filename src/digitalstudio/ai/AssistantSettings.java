@@ -8,7 +8,6 @@ public final class AssistantSettings implements PersistentStateComponent<Assista
   public String name = "Default";
   public String url = "http://127.0.0.1:11434/v1";
   public String model = "";
-  public boolean streaming = true;
  }
  public static class Data {
   public ArrayList<Profile> profiles = new ArrayList<>();
