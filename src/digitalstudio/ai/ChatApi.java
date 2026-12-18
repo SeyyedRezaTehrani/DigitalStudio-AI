@@ -151,7 +151,14 @@ final class ChatApi {
                 JsonObject choice=choices.get(0).getAsJsonObject();
                 diag.event("event=" + event + " previousFinish=" + safeReason(finishReason)
                         + " finish=" + reasonField(choice.get("finish_reason")) + " " + deltaShape(choice.get("delta")));
-                if(finishReason!=null) { diag.event("reject=choice_after_terminal"); throw new IOException("Unexpected data after terminal streaming choice."); }
+                if (finishReason != null) {
+                    if (isTrailingMetadata(choice, finishReason)) {
+                        diag.event("event=" + event + " accept=trailing_terminal_metadata");
+                        continue;
+                    }
+                    diag.event("reject=choice_after_terminal");
+                    throw new IOException("Unexpected data after terminal streaming choice.");
+                }
                 JsonElement finish=choice.get("finish_reason");
                 if(finish!=null&&!finish.isJsonNull()) {
                     if(!finish.isJsonPrimitive() || !finish.getAsJsonPrimitive().isString()) throw new IOException("Invalid finish_reason.");
@@ -171,6 +178,39 @@ final class ChatApi {
         if(all.toString().trim().isEmpty()) throw new IOException("Empty streaming response.");
         diag.event("stream end events=" + event + " finish=" + safeReason(finishReason) + " contentBytes=" + bytes);
         return new ChatResult(all.toString(),finishReason);
+    }
+    // Tolerate empty terminal metadata without allowing further generated data.
+    private static boolean isTrailingMetadata(JsonObject choice, String finishReason) {
+        for (java.util.Map.Entry<String, JsonElement> field : choice.entrySet()) {
+            String key = field.getKey();
+            if (!"delta".equals(key) && !"finish_reason".equals(key)
+                    && !"index".equals(key) && !("logprobs".equals(key) && field.getValue().isJsonNull())) return false;
+            if ("index".equals(key)) {
+                JsonElement index = field.getValue();
+                if (!index.isJsonPrimitive() || !index.getAsJsonPrimitive().isNumber()
+                        || !"0".equals(index.getAsString())) return false;
+            }
+        }
+        JsonElement finish = choice.get("finish_reason");
+        if (finish != null && !finish.isJsonNull()
+                && (!finish.isJsonPrimitive() || !finish.getAsJsonPrimitive().isString()
+                    || !finishReason.equalsIgnoreCase(finish.getAsString()))) return false;
+        JsonElement delta = choice.get("delta");
+        if (delta == null || delta.isJsonNull()) return true;
+        if (!delta.isJsonObject()) return false;
+        for (java.util.Map.Entry<String, JsonElement> field : delta.getAsJsonObject().entrySet()) {
+            JsonElement value = field.getValue();
+            if ("content".equals(field.getKey())) {
+                if (!value.isJsonNull() && (!value.isJsonPrimitive()
+                        || !value.getAsJsonPrimitive().isString()
+                        || !value.getAsString().isEmpty())) return false;
+            } else if ("role".equals(field.getKey())) {
+                if (!value.isJsonNull() && (!value.isJsonPrimitive()
+                        || !value.getAsJsonPrimitive().isString()
+                        || !"assistant".equals(value.getAsString()))) return false;
+            } else return false;
+        }
+        return true;
     }
     private static String safeReason(String value) {
         if (value == null) return "null";
