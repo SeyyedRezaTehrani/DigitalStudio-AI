@@ -42,6 +42,34 @@ final class AssistantPanel extends SimpleToolWindowPanel {
     private static final String[] FONT_FAMILIES = {
         "Tahoma", "Segoe UI", "Arial", "Noto Sans Arabic", Font.DIALOG
     };
+    private static final JBColor SURFACE = new JBColor(0xF0F0F0, 0x353739);
+    private static final JBColor LINE = new JBColor(0xC4C4C4, 0x56595C);
+    private static final JBColor TEXT = new JBColor(0x1F1F1F, 0xECECEC);
+    private static final JBColor ACCENT = new JBColor(0x5BC0EB, 0x5BC0EB);
+
+    private static void styleRow(JPanel row, int top, int bottom) {
+        row.setBackground(SURFACE);
+        row.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(top, 0, bottom, 0, LINE),
+                new EmptyBorder(3, 6, 3, 6)));
+        for (java.awt.Component child : row.getComponents()) {
+            if (child instanceof JPanel) {
+                ((JPanel) child).setOpaque(false);
+                for (java.awt.Component control : ((JPanel) child).getComponents()) {
+                    styleControl(control);
+                }
+            } else {
+                styleControl(child);
+            }
+        }
+    }
+
+    private static void styleControl(java.awt.Component control) {
+        Font preferred = new Font("Segoe UI", Font.PLAIN, control.getFont().getSize());
+        if ("Segoe UI".equalsIgnoreCase(preferred.getFamily())) control.setFont(preferred);
+        control.setForeground(TEXT);
+    }
+
     private final JTextArea selection = createTextArea(false, 5);
     private final JTextArea prompt = createTextArea(true, 4);
     private final JTextArea response = createTextArea(false, 8);
@@ -74,7 +102,11 @@ final class AssistantPanel extends SimpleToolWindowPanel {
     AssistantPanel(Project project) {
         super(true, true);
         this.project = project;
-        setToolbar(createToolbar().getComponent());
+        JComponent toolbar = createToolbar().getComponent();
+        toolbar.setBackground(SURFACE);
+        toolbar.setOpaque(true);
+        toolbar.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, LINE));
+        setToolbar(toolbar);
 
         JPanel content = new JPanel(new BorderLayout());
         content.add(createContextStrip(), BorderLayout.NORTH);
@@ -83,10 +115,13 @@ final class AssistantPanel extends SimpleToolWindowPanel {
         JPanel instruction = new JPanel(new BorderLayout());
         instruction.add(new JBScrollPane(prompt), BorderLayout.CENTER);
         JPanel selectionDetails = new JPanel(new BorderLayout(8, 0));
-        selectionDetails.setBorder(new EmptyBorder(2, 6, 2, 6));
+
         selectionDetails.add(selectionStatus, BorderLayout.CENTER);
         selectionDetails.add(languageStatus, BorderLayout.EAST);
+        styleRow(selectionDetails, 1, 0);
         instruction.add(selectionDetails, BorderLayout.SOUTH);
+        styleControl(tabs);
+        tabs.setBackground(SURFACE);
         tabs.addTab("Instruction", instruction);
         tabs.addTab("Code", new JBScrollPane(selection));
         workspace.setFirstComponent(tabs);
@@ -198,14 +233,12 @@ final class AssistantPanel extends SimpleToolWindowPanel {
 
     private JPanel createContextStrip() {
         JPanel strip = new JPanel(new BorderLayout(8, 0));
-        strip.setBorder(new EmptyBorder(4, 6, 4, 6));
         JPanel modeControls = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 0));
         JLabel label = new JLabel("Improvement Mode");
         label.setLabelFor(mode);
         modeControls.add(label);
         modeControls.add(mode);
         strip.add(modeControls, BorderLayout.WEST);
-        profileSummary.setForeground(JBColor.GRAY);
         profileSummary.setBorderPainted(false);
         profileSummary.setContentAreaFilled(false);
         profileSummary.setHorizontalAlignment(SwingConstants.RIGHT);
@@ -213,13 +246,13 @@ final class AssistantPanel extends SimpleToolWindowPanel {
         profileSummary.getAccessibleContext().setAccessibleName("Active profile and model settings");
         profileSummary.addActionListener(event -> openSettings());
         strip.add(profileSummary, BorderLayout.CENTER);
+        styleRow(strip, 0, 0);
         return strip;
     }
 
     private JPanel createResponsePane() {
         JPanel pane = new JPanel(new BorderLayout());
         JLabel title = new JLabel("Response");
-        title.setBorder(new EmptyBorder(2, 6, 2, 6));
         title.setLabelFor(response);
         JPanel header = new JPanel(new BorderLayout());
         header.add(title, BorderLayout.WEST);
@@ -227,13 +260,13 @@ final class AssistantPanel extends SimpleToolWindowPanel {
         buttons.add(copyButton);
         buttons.add(htmlButton);
         header.add(buttons, BorderLayout.EAST);
+        styleRow(header, 0, 1);
         pane.add(header, BorderLayout.NORTH);
         pane.add(new JBScrollPane(response), BorderLayout.CENTER);
         JPanel status = new JPanel(new BorderLayout(8, 0));
-        status.setBorder(new EmptyBorder(2, 6, 2, 6));
         status.add(timerLabel, BorderLayout.WEST);
-        flags.setForeground(JBColor.GRAY);
         status.add(flags, BorderLayout.EAST);
+        styleRow(status, 1, 0);
         pane.add(status, BorderLayout.SOUTH);
         return pane;
     }
@@ -750,7 +783,13 @@ final class AssistantPanel extends SimpleToolWindowPanel {
 
     private static JTextArea createTextArea(boolean editable, int rows) {
         JTextArea area = new JTextArea(rows, 20);
+        styleControl(area);
         area.setFont(textFont(area.getFont()));
+        area.setBackground(new JBColor(0xFFFFFF, 0x2B2B2B));
+        area.setCaretColor(TEXT);
+        area.setSelectionColor(ACCENT);
+        area.setSelectedTextColor(new java.awt.Color(0x1F1F1F));
+        area.setMargin(new java.awt.Insets(6, 8, 6, 8));
         area.setEditable(editable);
         area.setLineWrap(true);
         area.setWrapStyleWord(true);
