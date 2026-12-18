@@ -1,4 +1,4 @@
-# DigitalStudio AI 0.8.5 — Streaming Compatibility
+# DigitalStudio AI 0.8.7 — Unified Send & Diff
 
 Install the release JAR using **Settings → Plugins → Install plugin from disk** and restart DigitalStudio. The release targets DigitalStudio build `IC-171.3780.107` and Java 8.
 
@@ -17,7 +17,7 @@ In an embedded editor, click inside the script before using a shortcut.
 | `Ctrl+Alt+Shift+A` | Load the embedded script document into the AI panel |
 | `Ctrl+Alt+I` | Request an improvement for the selection or the whole script |
 
-The first two shortcuts load text for review. Configure an OpenAI-compatible API URL and model, then choose **Send to model** or **Suggest improvement**. **Improvement Mode** controls the improvement button and its shortcut. Instructions are optional for these modes. **Send to model** uses the free-form instruction. With code loaded, **Preview (offline)** shows the selected mode prompt.
+The first two shortcuts load text for review. Configure an OpenAI-compatible API URL and model, then choose **Improvement Mode** and click **Send to model**. This single button runs the selected mode. Instructions are optional for code modes; Chat / Ask AI requires an instruction and can run without code. **Preview (offline)** shows the selected mode prompt. The existing editor Suggest Improvement action and shortcut use the same request path; if Chat is selected they switch to Smart Improve.
 
 | Mode | Purpose |
 | --- | --- |
@@ -27,10 +27,11 @@ The first two shortcuts load text for review. Configure an OpenAI-compatible API
 | Optimize | Reduce unnecessary work. |
 | Fix Bugs | Correct defects with clear expected behavior. |
 | Code Review | Display findings and tests in Persian by default, without opening a diff. |
+| Chat / Ask AI | Free-form question, optional loaded code, text only. |
 
 The model receives Groovy-specific guidance for DigitalStudio APIs, numeric precision and service contracts when the language is Groovy. **Open diff when ready** controls whether the comparison opens automatically.
 
-Both **Send to model** and **Suggest improvement** give the model the editor scope, language, and project-relative file path when available. The file name is used outside the project root. For a virtual embedded document, the context can use the single selected host file and uses Groovy when the embedded editor reports Grace or exposes no language. Internal editor names such as `BsOperationEditor` appear as editor metadata. A selection inside an XML script CDATA section is also identified as Groovy. **Preview (offline)** shows this context before sending. Only the text loaded in the panel is included as code.
+The unified **Send to model** and editor **Suggest improvement** action give the model the editor scope, language, and project-relative file path when available. The file name is used outside the project root. For a virtual embedded document, the context can use the single selected host file and uses Groovy when the embedded editor reports Grace or exposes no language. Internal editor names such as `BsOperationEditor` appear as editor metadata. A selection inside an XML script CDATA section is also identified as Groovy. **Preview (offline)** shows this context before sending. Only the text loaded in the panel is included as code.
 
 The script command captures only the embedded document and rejects an XML container. The plugin checks that the document remains writable and unchanged before applying the proposed replacement. **Apply replacement** edits the captured document as one IDE command, which supports the editor's Undo. Use DigitalStudio's usual save workflow for the form.
 
@@ -40,7 +41,11 @@ The plugin processes one file, script, or selection per request, up to 120,000 J
 
 To build from source on Windows, run `.\Build-Assistant.ps1` from the extracted source directory with a JDK that supports `--release 8` available on PATH. The script uses `D:\DigitalStudio\lib` by default. Pass `-DigitalStudioHome` to use another installation path. The result is `build\DigitalStudio-AI.jar`.
 
-## 0.8.0 additions
+## Historical changes (0.8.0–0.8.5)
+
+Streaming descriptions below refer to older releases only.
+
+### 0.8.0 additions
 
 - Select or add a named profile; explicitly click Save profile to persist URL, model and streaming preference. PasswordSafe credentials are scoped to profile ID and URL; persistence depends on the IDE password storage policy.
 - Test Connection / Load Models performs GET /models and lets you select a returned model. A provider without /models may still support chat.
@@ -83,3 +88,13 @@ Logs keep the first 128 KiB and a bounded rolling tail within 512 KiB. The tail 
 ## 0.8.5 streaming compatibility
 
 Accepts empty trailing terminal choices with matching (or absent/null) finish reason, including usage metadata. Additional content, unexpected role, nonzero choice index, tool/function/reasoning fields and conflicting finish reasons remain rejected. The original terminal reason is retained. Diagnostics are unchanged apart from the acceptance marker.
+
+## 0.8.6 JSON-only
+
+All chat requests send `stream: false` and accept JSON only. The Streaming checkbox and profile preference are removed. Stop, background requests, Diff, Apply, history and opt-in request diagnostics remain. The full response is displayed after receipt; canceled requests do not provide partial streamed text. Old diagnostic files remain untouched.
+
+## 0.8.7 Unified Send & Diff
+
+All requests remain JSON-only. The five edit modes open native Diff automatically for a complete, valid, changed replacement and a current writable target (unless Open diff when ready is unchecked). Pasted/manual-only code returns text. Review and Chat never modify code. Apply always requires user confirmation; a declined dialog leaves Review diff available.
+
+Opt-in request diagnostics now record release, random request ID, mode, response length/completion, replacement validation, skipped reasons, diff creation/visibility/closure, and apply outcome. A later manual Review diff creates a separate request log with the same request ID. No prompt, code, replacement, API key, URL or raw exception message is logged. File creation failures do not block requests. Diagnostic writes are bounded but use local synchronous file I/O.
