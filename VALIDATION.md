@@ -48,3 +48,9 @@ Expected output: `build\DigitalStudio-AI.jar`. Tests do not call any external AP
 4. Check Code Review and Chat with token-limited streaming/non-streaming results. Verify partial text and warning. Check valid and invalid replacement responses and missing finish reason. Apply a valid diff, then undo. Change the document before Apply and verify rejection.
 5. Preview with project rules on/off and confirm external request disclosure; test a network-backed project if relevant. Export Persian HTML; check RTL/LTR and file cleanup. Temporary reports are scheduled for deletion after 30 minutes and on JVM exit; abnormal termination can leave files behind.
 6. Force a compile error after a successful build; verify no stale output JAR remains. Restore source and rebuild.
+
+## 0.8.3 diagnostics checks
+- Reconstructed user-provided 0.8.2 source dump; test files restored from previous supplied 0.8.2 ZIP, not the user’s ignored local tests.
+- SseDiagnostics compiled with Java 8 target; independent smoke test passed for disabled logging, file creation, event writing and 512 KiB cap.
+- Full SDK/Gson build and live provider tests not performed. Historical checks above were not rerun.
+- Parser rejection intentionally retained.
