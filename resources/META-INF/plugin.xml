@@ -1,7 +1,7 @@
 <idea-plugin url="https://github.com/SeyyedRezaTehrani">
   <id>digitalstudio.ai.selection.probe</id>
   <name>DigitalStudio AI</name>
-  <version>0.8.5</version>
+  <version>0.8.7</version>
   <vendor email="rezatehrani72@gmail.com" url="https://github.com/SeyyedRezaTehrani">Reza Tehrani</vendor>
 
   <description><![CDATA[
@@ -14,9 +14,9 @@
     <h4>Key Features</h4>
     <ul>
       <li><b>Embedded &amp; Source Support:</b> Works in source editors, project tree, editor tabs, and embedded Groovy/CDATA script editors.</li>
-      <li><b>6 Improvement Modes:</b> Smart Improve, Format, Refactor, Optimize, Fix Bugs, and <b>Code Review</b> (Persian by default with RTL HTML export).</li>
+      <li><b>7 Modes:</b> Smart Improve, Format, Refactor, Optimize, Fix Bugs, <b>Code Review</b> (Persian by default with RTL HTML export), and Chat / Ask AI.</li>
       <li><b>Safe Diff &amp; Undo:</b> Strict JSON replacement validation with side-by-side diff review and single-command IDE Undo.</li>
-      <li><b>Flexible Providers:</b> Works with any OpenAI-compatible endpoint (Ollama, local gateways, or cloud) with SSE streaming, Stop control, and named profiles.</li>
+      <li><b>Flexible Providers:</b> Works with any OpenAI-compatible endpoint (Ollama, local gateways, or cloud) with JSON responses, Stop control, and named profiles.</li>
       <li><b>Project Rules:</b> Opt-in <code>.digitalstudio-ai.md</code> support for team and service conventions.</li>
     </ul>
 
@@ -36,6 +36,8 @@
   ]]></description>
 
   <change-notes><![CDATA[
+    <h4>0.8.7 Unified Send &amp; Diff</h4><ul><li>Mode-aware Send to model, automatic diff for valid editor replacements, Chat / Ask AI, and structural request-to-apply diagnostics.</li></ul>
+    <h4>0.8.6 JSON-only</h4><ul><li>Removed SSE support and streaming preference; retained cancellation, review and diagnostics.</li></ul>
     <h4>0.8.5 Streaming Compatibility</h4><ul><li>Accept empty repeated terminal metadata while rejecting additional generated content and conflicting finish reasons.</li></ul>
     <h4>0.8.4 Diagnostics</h4><ul><li>Bounded head and rolling tail retention for long SSE requests.</li></ul>
     <h4>0.8.3 Diagnostics</h4><ul><li>Opt-in structural SSE logging; no raw code or credentials. Strict parser retained for diagnosis.</li></ul>
