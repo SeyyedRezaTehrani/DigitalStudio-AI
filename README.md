@@ -17,7 +17,9 @@ In an embedded editor, click inside the script before using a shortcut.
 | `Ctrl+Alt+Shift+A` | Load the embedded script document into the AI panel |
 | `Ctrl+Alt+I` | Request an improvement for the selection or the whole script |
 
-The first two shortcuts load text for review. Configure an OpenAI-compatible API URL and model, then choose **Improvement Mode** and click **Send to model**. This single button runs the selected mode. Instructions are optional for code modes; Chat / Ask AI requires an instruction and can run without code. **Preview (offline)** shows the selected mode prompt. The existing editor Suggest Improvement action and shortcut use the same request path; if Chat is selected they switch to Smart Improve.
+The first two shortcuts load text for review. Open **Settings** from the toolbar gear or the profile/model label. Select a profile and enter the OpenAI-compatible API URL and model. Use **Save profile** to persist those fields and the API key according to the IDE PasswordSafe policy.
+
+Choose **Improvement Mode** above the workspace. Enter a request in **Instruction** and use **Send to model** or press `Ctrl+Enter` there. Instructions are optional for code modes, and Chat / Ask AI requires an instruction and can run without code. The read-only **Code** tab shows the loaded text and its character count. Drag the divider to resize **Response**. The toolbar also contains **Preview (offline)**, **Review diff**, **History**, and the input and output commands. The editor Suggest Improvement action uses the same request path and switches Chat to Smart Improve when needed.
 
 | Mode | Purpose |
 | --- | --- |
@@ -29,7 +31,7 @@ The first two shortcuts load text for review. Configure an OpenAI-compatible API
 | Code Review | Display findings and tests in Persian by default, without opening a diff. |
 | Chat / Ask AI | Free-form question, optional loaded code, text only. |
 
-The model receives Groovy-specific guidance for DigitalStudio APIs, numeric precision and service contracts when the language is Groovy. **Open diff when ready** controls whether the comparison opens automatically.
+The model receives Groovy-specific guidance for DigitalStudio APIs, numeric precision and service contracts when the language is Groovy. **Open diff when ready** in **Settings** controls whether the comparison opens automatically.
 
 The unified **Send to model** and editor **Suggest improvement** action give the model the editor scope, language, and project-relative file path when available. The file name is used outside the project root. For a virtual embedded document, the context can use the single selected host file and uses Groovy when the embedded editor reports Grace or exposes no language. Internal editor names such as `BsOperationEditor` appear as editor metadata. A selection inside an XML script CDATA section is also identified as Groovy. **Preview (offline)** shows this context before sending. Only the text loaded in the panel is included as code.
 
@@ -39,7 +41,7 @@ The right-click integration adds a **DigitalStudio AI** submenu to the embedded 
 
 The plugin processes one file, script, or selection per request, up to 120,000 Java characters for files and 24,000 for scripts or fragments. Profile metadata is persisted; API keys use the IDE PasswordSafe policy.
 
-To build from source on Windows, run `.\Build-Assistant.ps1` from the extracted source directory with a JDK that supports `--release 8` available on PATH. The script uses `D:\DigitalStudio\lib` by default. Pass `-DigitalStudioHome` to use another installation path. The result is `build\DigitalStudio-AI.jar`.
+To build from source on Windows, extract the ZIP and run `Build-Assistant.bat` from the extracted source directory. You can also run `.\Build-Assistant.ps1` from the extracted source directory with a JDK that supports `--release 8` available on PATH. The script uses `D:\DigitalStudio\lib` by default. Pass `-DigitalStudioHome` to use another installation path. The result is `build\DigitalStudio-AI.jar`.
 
 ## Historical changes (0.8.0–0.8.5)
 
@@ -67,7 +69,9 @@ Streaming descriptions below refer to older releases only.
 
 ## Validation status
 
-Based on the supplied 0.8.0 source archive. Build against the actual DigitalStudio 171 libraries and test the IDE integration before deploying. The delivered archive contains source and build scripts, not a release JAR. See VALIDATION.md for the exact checks performed.
+This redesign compiles for Java 8 against IntelliJ Community build `IC-171.3780.107`. JAR packaging and JSON-only requests were checked locally. Use the DigitalStudio installation on Windows to verify the toolbar, splitter, profile and URL changes, then open a native diff, apply a replacement and undo it in the editor.
+
+The supplied source snapshot omits the original regression test files. Run the build without `--test` unless you have restored the `tests` directory. VALIDATION.md records the checks for the previous 0.8.7 baseline.
 
 ## 0.8.2 provider compatibility
 
