@@ -1,4 +1,4 @@
-# DigitalStudio AI 0.8.2
+# DigitalStudio AI 0.8.3 Diagnostics
 
 Install the release JAR using **Settings → Plugins → Install plugin from disk** and restart DigitalStudio. The release targets DigitalStudio build `IC-171.3780.107` and Java 8.
 
@@ -73,3 +73,6 @@ Completion reasons `stop` and `length` are now case-insensitive in both streamin
 **Reza Tehrani**
 - GitHub: [SeyyedRezaTehrani](https://github.com/SeyyedRezaTehrani)
 - Email: [rezatehrani72@gmail.com](mailto:rezatehrani72@gmail.com)
+
+## 0.8.3 diagnostic build
+Enable SSE diagnostics in the panel, reproduce the error, and open the diagnostics folder. Logs contain structural metadata only, not request text, URLs, credentials or response text. Logging is off by default and each request has its own log (512 KiB cap). Delete logs manually when no longer needed. The strict SSE parser is intentionally unchanged to reproduce the failure.
