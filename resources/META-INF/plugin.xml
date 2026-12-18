@@ -1,7 +1,7 @@
 <idea-plugin url="https://github.com/SeyyedRezaTehrani">
   <id>digitalstudio.ai.selection.probe</id>
   <name>DigitalStudio AI</name>
-  <version>0.8.2</version>
+  <version>0.8.3</version>
   <vendor email="rezatehrani72@gmail.com" url="https://github.com/SeyyedRezaTehrani">Reza Tehrani</vendor>
 
   <description><![CDATA[
@@ -36,6 +36,7 @@
   ]]></description>
 
   <change-notes><![CDATA[
+    <h4>0.8.3 Diagnostics</h4><ul><li>Opt-in structural SSE logging; no raw code or credentials. Strict parser retained for diagnosis.</li></ul>
     <h4>0.8.2</h4>
     <ul>
       <li>Case-insensitive handling of <code>stop</code> and <code>length</code> finish reasons across streaming and non-streaming providers.</li>
