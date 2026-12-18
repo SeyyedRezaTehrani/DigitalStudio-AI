@@ -47,6 +47,15 @@ final class ChatApi {
 
     static ChatResult complete(URL endpoint, String model, String apiKey, String instruction,
                            String selection, boolean stream, StreamingRequest control, Consumer<String> chunks) throws IOException {
+        try (SseDiagnostics diag = SseDiagnostics.open(false)) {
+            return complete(endpoint, model, apiKey, instruction, selection, stream, control, chunks, diag);
+        }
+    }
+
+    static ChatResult complete(URL endpoint, String model, String apiKey, String instruction,
+                           String selection, boolean stream, StreamingRequest control, Consumer<String> chunks,
+                           SseDiagnostics diag) throws IOException {
+        diag.event("request start stream=" + stream + " local=" + isLoopbackHost(endpoint.getHost()));
         JsonObject userMessage = new JsonObject();
         userMessage.addProperty("role", "user");
         userMessage.addProperty("content", selection.isEmpty() ? instruction
@@ -78,15 +87,21 @@ final class ChatApi {
                 output.write(request);
             }
             int status = connection.getResponseCode();
+            String contentType = connection.getContentType();
+            diag.event("http status=" + status + " sse=" + (contentType != null && contentType.toLowerCase(java.util.Locale.ROOT).contains("text/event-stream")));
             if (status < 200 || status >= 300) {
                 throw new IOException(errorMessage(status));
             }
             try (InputStream input = connection.getInputStream()) {
-                if (stream && connection.getContentType()!=null && connection.getContentType().toLowerCase(java.util.Locale.ROOT).contains("text/event-stream")) return readStream(input, control, chunks);
+                if (stream && connection.getContentType()!=null && connection.getContentType().toLowerCase(java.util.Locale.ROOT).contains("text/event-stream")) return readStream(input, control, chunks, diag);
                 ChatResult reply=readReply(readLimited(input));
-                control.check(); chunks.accept(reply.text); return reply;
+                control.check(); chunks.accept(reply.text); diag.event("non-stream result complete=" + reply.isComplete()); return reply;
             }
+        } catch (IOException | RuntimeException e) {
+            diag.event("request failed cancelled=" + control.cancelled());
+            throw e;
         } finally {
+            diag.event("request end cancelled=" + control.cancelled());
             control.detach(connection);
             connection.disconnect();
         }
@@ -109,22 +124,34 @@ final class ChatApi {
         } finally { c.disconnect(); }
     }
     static ChatResult readStream(InputStream in, StreamingRequest control, Consumer<String> chunks) throws IOException {
+        try (SseDiagnostics diag = SseDiagnostics.open(false)) {
+            return readStream(in, control, chunks, diag);
+        }
+    }
+    static ChatResult readStream(InputStream in, StreamingRequest control, Consumer<String> chunks, SseDiagnostics diag) throws IOException {
+        int event = 0;
         StringBuilder all=new StringBuilder(); String finishReason=null; int bytes=0;
         BufferedReader reader=new BufferedReader(new InputStreamReader(new FilteredInput(in),StandardCharsets.UTF_8));
         String line;
         while((line=reader.readLine())!=null) {
             control.check();
-            if(!line.startsWith("data:")) continue;
+            if(!line.startsWith("data:")) { if (!line.isEmpty()) diag.event("non-data SSE line chars=" + line.length()); continue; }
+            event++;
             String payload=line.substring(5).trim();
-            if("[DONE]".equals(payload)) break;
+            if("[DONE]".equals(payload)) { diag.event("event=" + event + " DONE previousFinish=" + safeReason(finishReason)); break; }
+            diag.event("event=" + event + " payloadChars=" + payload.length());
             try {
                 JsonObject obj=new JsonParser().parse(payload).getAsJsonObject();
+                if(obj.has("error")) { diag.event("provider error object present"); }
                 if(obj.has("error")) throw new IOException("Provider returned a streaming error.");
                 JsonArray choices=obj.getAsJsonArray("choices");
+                diag.event("event=" + event + " choices=" + (choices == null ? -1 : choices.size()) + " usagePresent=" + obj.has("usage"));
                 if(choices==null||choices.size()==0) continue;
                 if(choices.size()!=1) throw new IOException("Unexpected multiple streaming choices.");
                 JsonObject choice=choices.get(0).getAsJsonObject();
-                if(finishReason!=null) throw new IOException("Unexpected data after terminal streaming choice.");
+                diag.event("event=" + event + " previousFinish=" + safeReason(finishReason)
+                        + " finish=" + reasonField(choice.get("finish_reason")) + " " + deltaShape(choice.get("delta")));
+                if(finishReason!=null) { diag.event("reject=choice_after_terminal"); throw new IOException("Unexpected data after terminal streaming choice."); }
                 JsonElement finish=choice.get("finish_reason");
                 if(finish!=null&&!finish.isJsonNull()) {
                     if(!finish.isJsonPrimitive() || !finish.getAsJsonPrimitive().isString()) throw new IOException("Invalid finish_reason.");
@@ -142,7 +169,37 @@ final class ChatApi {
         }
         control.check();
         if(all.toString().trim().isEmpty()) throw new IOException("Empty streaming response.");
+        diag.event("stream end events=" + event + " finish=" + safeReason(finishReason) + " contentBytes=" + bytes);
         return new ChatResult(all.toString(),finishReason);
+    }
+    private static String safeReason(String value) {
+        if (value == null) return "null";
+        for (String known : new String[]{"stop", "length", "content_filter", "tool_calls", "function_call"})
+            if (known.equalsIgnoreCase(value)) return known;
+        return "unknown(chars=" + value.length() + ")";
+    }
+    private static String reasonField(JsonElement e) {
+        if (e == null) return "absent";
+        if (e.isJsonNull()) return "null";
+        if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isString()) {
+            String v = e.getAsString();
+            String normalized = safeReason(v);
+            if (!normalized.startsWith("unknown")) return normalized + (v.equals(normalized) ? "(lowercase)" : "(other-case)");
+            return normalized;
+        }
+        return "non-string";
+    }
+    private static String deltaShape(JsonElement e) {
+        if (e == null) return "delta=absent";
+        if (e.isJsonNull()) return "delta=null";
+        if (!e.isJsonObject()) return "delta=non-object";
+        JsonObject d = e.getAsJsonObject();
+        JsonElement c = d.get("content");
+        String content = c == null ? "absent" : c.isJsonNull() ? "null" :
+                c.isJsonPrimitive() && c.getAsJsonPrimitive().isString() ? "string(chars=" + c.getAsString().length() + ")" : "non-string";
+        return "deltaFields=" + d.entrySet().size() + " content=" + content
+                + " rolePresent=" + d.has("role") + " reasoningPresent=" + (d.has("reasoning_content") || d.has("reasoning"))
+                + " toolCallsPresent=" + d.has("tool_calls") + " functionCallPresent=" + d.has("function_call");
     }
     private static final class FilteredInput extends java.io.FilterInputStream {
         private int count;
