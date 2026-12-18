@@ -10,6 +10,7 @@ import com.intellij.ui.JBColor;
 import com.intellij.ui.JBSplitter;
 import com.intellij.ui.components.JBScrollPane;
 import com.intellij.ui.components.JBTabbedPane;
+import com.intellij.util.ui.JBUI;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -18,6 +19,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.text.JTextComponent;
 import java.awt.Cursor;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Toolkit;
@@ -105,7 +107,9 @@ final class AssistantPanel extends SimpleToolWindowPanel {
         JComponent toolbar = createToolbar().getComponent();
         toolbar.setBackground(SURFACE);
         toolbar.setOpaque(true);
-        toolbar.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, LINE));
+        toolbar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, LINE),
+                JBUI.Borders.empty(2, 0)));
         setToolbar(toolbar);
 
         JPanel content = new JPanel(new BorderLayout());
@@ -172,6 +176,7 @@ final class AssistantPanel extends SimpleToolWindowPanel {
         actions.add(toolbarAction("History", null, AllIcons.Vcs.History, this::isIdle, this::showHistory));
         actions.add(toolbarAction("Settings", null, AllIcons.General.Settings, this::isIdle, this::openSettings));
         ActionToolbar toolbar = ActionManager.getInstance().createActionToolbar("DigitalStudioAI.Toolbar", actions, true);
+        toolbar.setReservePlaceAutoPopupIcon(false);
         toolbar.setTargetComponent(this);
         return toolbar;
     }
@@ -190,6 +195,30 @@ final class AssistantPanel extends SimpleToolWindowPanel {
         }
         items.add(toolbarAction("Preview Prompt (Offline)", null, null, this::isIdle, this::showPreview));
         ComboBoxAction load = new ComboBoxAction() {
+            @Override
+            protected ComboBoxButton createComboBoxButton(Presentation presentation) {
+                ComboBoxButton button = new ComboBoxButton(presentation) {
+                    @Override
+                    public Dimension getPreferredSize() {
+                        return new Dimension(super.getPreferredSize().width,
+                                ActionToolbar.DEFAULT_MINIMUM_BUTTON_SIZE.height);
+                    }
+
+                    @Override
+                    public Dimension getMinimumSize() {
+                        return getPreferredSize();
+                    }
+
+                    @Override
+                    public Dimension getMaximumSize() {
+                        return getPreferredSize();
+                    }
+                };
+                button.setBorder(JBUI.Borders.empty(1, 4));
+                button.setVerticalAlignment(SwingConstants.CENTER);
+                return button;
+            }
+
             @Override
             public void update(AnActionEvent event) {
                 event.getPresentation().setEnabled(isIdle() || (project != null && canLoadInput()));
