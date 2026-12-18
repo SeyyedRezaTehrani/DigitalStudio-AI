@@ -22,6 +22,9 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.ActionEvent;
@@ -85,10 +88,28 @@ final class AssistantPanel extends SimpleToolWindowPanel {
         public void updateUI() {
             // The IDE button delegate paints a recessed face inside the component bounds.
             setUI(new javax.swing.plaf.basic.BasicButtonUI());
-            setOpaque(true);
+            setOpaque(false);
+            setContentAreaFilled(false);
+            setBorderPainted(false);
             setRolloverEnabled(true);
-            setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(LINE), JBUI.Borders.empty(1, 8)));
+            setBorder(JBUI.Borders.empty(2, 8));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D graphics = (Graphics2D) g.create();
+            try {
+                graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int width = getWidth() - 1;
+                int height = getHeight() - 1;
+                graphics.setColor(getBackground());
+                graphics.fillRoundRect(0, 0, width, height, 6, 6);
+                graphics.setColor(LINE);
+                graphics.drawRoundRect(0, 0, width, height, 6, 6);
+            } finally {
+                graphics.dispose();
+            }
+            super.paintComponent(g);
         }
 
         @Override
@@ -280,7 +301,6 @@ final class AssistantPanel extends SimpleToolWindowPanel {
 
     private JPanel createContextStrip() {
         JPanel strip = new JPanel(new BorderLayout(8, 0));
-        mode.setBorder(BorderFactory.createLineBorder(LINE));
         JPanel modeControls = new JPanel(new BorderLayout(4, 0));
         modeControls.setBorder(new EmptyBorder(0, 4, 0, 4));
         JLabel label = new JLabel("Improvement Mode");
@@ -288,7 +308,6 @@ final class AssistantPanel extends SimpleToolWindowPanel {
         modeControls.add(label, BorderLayout.WEST);
         modeControls.add(mode, BorderLayout.CENTER);
         strip.add(modeControls, BorderLayout.WEST);
-        profileSummary.setBorderPainted(true);
         profileSummary.setHorizontalAlignment(SwingConstants.RIGHT);
         profileSummary.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         profileSummary.getAccessibleContext().setAccessibleName("Active profile and model settings");
