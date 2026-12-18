@@ -1,25 +1,41 @@
 package digitalstudio.ai;
 
+import com.intellij.icons.AllIcons;
+import com.intellij.ide.ActivityTracker;
+import com.intellij.openapi.actionSystem.*;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.ui.SimpleToolWindowPanel;
+import com.intellij.ui.JBColor;
+import com.intellij.ui.JBSplitter;
+import com.intellij.ui.components.JBScrollPane;
+import com.intellij.ui.components.JBTabbedPane;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.BorderLayout;
-import java.awt.Dimension;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.text.JTextComponent;
+import java.awt.Cursor;
+import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.GridLayout;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.Arrays;
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import javax.net.ssl.SSLException;
 
-final class AssistantPanel extends JPanel {
+final class AssistantPanel extends SimpleToolWindowPanel {
     private static final long serialVersionUID = 1L;
     private static final String PERSIAN_FONT_SAMPLE = "سلام فارسی پ چ ژ گ ک ی ۱۲۳";
     private static final String[] FONT_FAMILIES = {
@@ -28,27 +44,14 @@ final class AssistantPanel extends JPanel {
     private final JTextArea selection = createTextArea(false, 5);
     private final JTextArea prompt = createTextArea(true, 4);
     private final JTextArea response = createTextArea(false, 8);
-    private final JTextField baseUrl = new JTextField("http://127.0.0.1:11434/v1");
-    private final JTextField model = new JTextField();
-    private final JPasswordField apiKey = new JPasswordField();
-    private final JButton send = new JButton("Send to model");
-    private final JButton preview = new JButton("Preview (offline)");
-    private final JButton review = new JButton("Review diff");
     private final JComboBox<ImprovementMode> mode = new JComboBox<>(ImprovementMode.values());
     private final Project project;
-    private final AssistantSettings settings = AssistantSettings.instance();
-    private AssistantSettings.Profile profile;
-    private String loadedProfileUrl;
-    private final JComboBox<String> profiles = new JComboBox<>();
-    private final JCheckBox diagnostics = new JCheckBox("Request diagnostics (no code or keys)");
-    private final JCheckBox useRules = new JCheckBox("Use Project Rules");
-    private final JButton stop = new JButton("Stop");
-    private final JButton historyButton = new JButton("History");
-    private final JButton html = new JButton("Open in Browser (HTML)");
-    private final JButton saveProfile = new JButton("Save profile");
-    private final JButton addProfile = new JButton("+ Profile");
-    private final JButton deleteProfile = new JButton("- Profile");
-    private final JButton test = new JButton("Test Connection / Load Models");
+    private final ProfileSession session = new ProfileSession();
+    private final AssistantSettings settings = session.settings;
+    private final JBTabbedPane tabs = new JBTabbedPane();
+    private final JButton profileSummary = new JButton();
+    private final JLabel flags = new JLabel();
+    private SettingsDialog settingsDialog;
     private final JLabel timerLabel = new JLabel();
     private final Deque<HistoryEntry> history = new ArrayDeque<>();
     private RequestControl running;
@@ -57,9 +60,6 @@ final class AssistantPanel extends JPanel {
     private boolean replacementDiagnostics;
     private boolean reviewingDiff;
     private SwingWorker<?,?> worker;
-    private final java.util.List<AssistantSettings.Profile> visibleProfiles = new java.util.ArrayList<>();
-    private boolean loadingProfile;
-    private boolean profileBusy;
     private SelectionTarget target;
     private RequestContext requestContext;
     private String proposedReplacement;
@@ -68,83 +68,36 @@ final class AssistantPanel extends JPanel {
     private int inputRevision;
     private final JLabel selectionStatus = new JLabel("No text loaded.");
     private final JLabel languageStatus = new JLabel();
-    private final JCheckBox openReview = new JCheckBox("Open diff when ready", true);
-
     AssistantPanel(Project project) {
-        super(new BorderLayout(0, 8));
+        super(true, true);
         this.project = project;
-        setBorder(new EmptyBorder(10, 10, 10, 10));
-        JPanel fields = new JPanel();
-        fields.setLayout(new BoxLayout(fields, BoxLayout.Y_AXIS));
-        JPanel selectionSection = textSection("File or selection to send", selection);
-        JPanel selectionDetails = new JPanel();
-        selectionDetails.setLayout(new BoxLayout(selectionDetails, BoxLayout.Y_AXIS));
-        selectionDetails.add(selectionStatus);
-        selectionDetails.add(languageStatus);
-        languageStatus.setVisible(false);
-        selectionSection.add(selectionDetails, BorderLayout.SOUTH);
-        JPanel apiSettings = new JPanel(new GridLayout(0, 1, 0, 3));
-        addField(apiSettings, "Active profile", profiles);
-        addField(apiSettings, "API base URL", baseUrl);
-        addField(apiSettings, "Model ID", model);
-        addField(apiSettings, "API key (optional for local providers)", apiKey);
-        fields.add(apiSettings);
-        JPanel profileControls = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING,4,0));
-        profileControls.add(addProfile); profileControls.add(deleteProfile); profileControls.add(saveProfile); profileControls.add(test);
-        fields.add(profileControls);
-        fields.add(useRules);
-        fields.add(diagnostics);
-        JButton logs = new JButton("Open diagnostics folder");
-        logs.addActionListener(e -> {
-            try {
-                java.nio.file.Files.createDirectories(RequestDiagnostics.folder());
-                java.awt.Desktop.getDesktop().open(RequestDiagnostics.folder().toFile());
-            } catch (Exception ex) { showInputMessage("Diagnostics folder: " + RequestDiagnostics.folder()); }
+        setToolbar(createToolbar().getComponent());
+
+        JPanel content = new JPanel(new BorderLayout());
+        content.add(createContextStrip(), BorderLayout.NORTH);
+        JBSplitter workspace = new JBSplitter(true, 0.36f);
+
+        JPanel instruction = new JPanel(new BorderLayout());
+        instruction.add(new JBScrollPane(prompt), BorderLayout.CENTER);
+        JPanel selectionDetails = new JPanel(new BorderLayout(8, 0));
+        selectionDetails.setBorder(new EmptyBorder(2, 6, 2, 6));
+        selectionDetails.add(selectionStatus, BorderLayout.CENTER);
+        selectionDetails.add(languageStatus, BorderLayout.EAST);
+        instruction.add(selectionDetails, BorderLayout.SOUTH);
+        tabs.addTab("Instruction", instruction);
+        tabs.addTab("Code", new JBScrollPane(selection));
+        workspace.setFirstComponent(tabs);
+        workspace.setSecondComponent(createResponsePane());
+        content.add(workspace, BorderLayout.CENTER);
+        setContent(content);
+
+        prompt.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.CTRL_DOWN_MASK), "sendToModel");
+        prompt.getActionMap().put("sendToModel", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                if (isIdle()) sendRequest();
+            }
         });
-        fields.add(logs);
-        useRules.setSelected(settings.getState().rules);
-        useRules.addActionListener(e -> settings.getState().rules=useRules.isSelected());
-        profiles.addActionListener(e -> { if(!loadingProfile && profiles.getSelectedIndex()>=0) loadProfile(visibleProfiles.get(profiles.getSelectedIndex())); });
-        addProfile.addActionListener(e -> createProfile());
-        deleteProfile.addActionListener(e -> deleteProfile());
-        baseUrl.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
-            public void insertUpdate(javax.swing.event.DocumentEvent e) { clearKey(); }
-            public void removeUpdate(javax.swing.event.DocumentEvent e) { clearKey(); }
-            public void changedUpdate(javax.swing.event.DocumentEvent e) { clearKey(); }
-            private void clearKey() { apiKey.setText(""); }
-        });
-        saveProfile.addActionListener(e -> saveProfile());
-        test.addActionListener(e -> testConnection());
-        refreshProfiles(settings.active());
-        fields.add(Box.createVerticalStrut(8));
-        fields.add(selectionSection);
-        if (project != null) {
-            PanelFileInput input = new PanelFileInput(project, this);
-            JPanel inputControls = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING, 4, 0));
-            addInputButton(inputControls, "Load open tab", "Load the open file. Web editors use the saved copy.", input::openTab);
-            addInputButton(inputControls, "Choose file…", "Choose a local text file.", input::chooseFile);
-            addInputButton(inputControls, "Paste code", "Load code you copied from the editor.", input::pasteCode);
-            fields.add(inputControls);
-        }
-        fields.add(Box.createVerticalStrut(8));
-        fields.add(textSection("Instruction", prompt));
-        fields.add(Box.createVerticalStrut(8));
-        send.addActionListener(event -> sendRequest());
-        review.addActionListener(event -> reviewReplacement());
-        updateButtons();
-        preview.addActionListener(event -> showPreview());
-        JPanel controls = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING, 4, 0));
-        controls.add(preview);
-        controls.add(send); controls.add(stop); controls.add(historyButton);
-        stop.addActionListener(e -> cancelRequest());
-        historyButton.addActionListener(e -> showHistory());
-        JPanel editControls = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING, 4, 0));
-        editControls.add(review);
-        JPanel modeControls = new JPanel(new BorderLayout(6, 0));
-        JLabel modeLabel = new JLabel("Improvement Mode");
-        modeLabel.setLabelFor(mode);
-        modeControls.add(modeLabel, BorderLayout.WEST);
-        modeControls.add(mode, BorderLayout.CENTER);
         mode.addActionListener(event -> {
             if (proposedReplacement != null) {
                 proposedReplacement = null;
@@ -152,24 +105,155 @@ final class AssistantPanel extends JPanel {
             }
             updateButtons();
         });
-        fields.add(modeControls);
-        fields.add(controls);
-        fields.add(editControls);
-        fields.add(openReview);
-        JPanel content = new JPanel(new BorderLayout(0, 8));
-        content.add(fields, BorderLayout.NORTH);
-        JPanel responseSection=textSection("Response", response);
-        JPanel responseControls=new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING,4,0));
-        JButton copy=new JButton("Copy response");
-        copy.addActionListener(e -> { java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(response.getText()),null); });
-        html.addActionListener(e -> { try { HtmlReviewExporter.open(response.getText()); } catch(Exception ex) { JOptionPane.showMessageDialog(this,"Could not open report: "+ex.getMessage()); } });
-        responseControls.add(copy); responseControls.add(html); responseControls.add(timerLabel);
-        responseSection.add(responseControls,BorderLayout.SOUTH);
-        content.add(responseSection, BorderLayout.CENTER);
-        JScrollPane scroll = new JScrollPane(content);
-        scroll.setBorder(null);
-        scroll.getVerticalScrollBar().setUnitIncrement(16);
-        add(scroll, BorderLayout.CENTER);
+        watchText(response, () -> ActivityTracker.getInstance().inc());
+        loadProfile(settings.active());
+    }
+
+    private ActionToolbar createToolbar() {
+        DefaultActionGroup actions = new DefaultActionGroup();
+        actions.add(new AnAction("Send to model", null, AllIcons.Actions.Execute) {
+            @Override
+            public void update(AnActionEvent event) {
+                ImprovementMode selected = (ImprovementMode) mode.getSelectedItem();
+                event.getPresentation().setEnabled(isIdle());
+                event.getPresentation().setDescription(sendDescription(selected));
+            }
+
+            @Override
+            public void actionPerformed(AnActionEvent event) {
+                if (isIdle()) sendRequest();
+            }
+        });
+        actions.add(toolbarAction("Stop", null, AllIcons.Actions.Suspend,
+                () -> requestPending, this::cancelRequest));
+        actions.add(toolbarAction("Preview (offline)", null, AllIcons.Actions.Preview,
+                this::isIdle, this::showPreview));
+        actions.add(toolbarAction("Review diff", null, AllIcons.Actions.Diff,
+                () -> isIdle() && target != null && proposedReplacement != null, this::reviewReplacement));
+        if (project != null) {
+            PanelFileInput input = new PanelFileInput(project, this);
+            actions.add(Separator.getInstance());
+            actions.add(toolbarAction("Load open tab", "Load the open file. Web editors use the saved copy.",
+                    AllIcons.Actions.Refresh, this::canLoadInput, input::openTab));
+            actions.add(toolbarAction("Choose file…", "Choose a local text file.",
+                    AllIcons.Actions.Menu_open, this::canLoadInput, input::chooseFile));
+            actions.add(toolbarAction("Paste code", "Load code you copied from the editor.",
+                    AllIcons.Actions.Menu_paste, this::canLoadInput, input::pasteCode));
+        }
+        actions.add(Separator.getInstance());
+        actions.add(toolbarAction("History", null, AllIcons.Vcs.History, this::isIdle, this::showHistory));
+        actions.add(toolbarAction("Copy response", null, AllIcons.Actions.Copy,
+                this::hasResponse, this::copyResponse));
+        actions.add(toolbarAction("Open in Browser (HTML)", null, AllIcons.General.Web,
+                () -> !requestPending && hasResponse(), this::openHtml));
+        actions.add(Separator.getInstance());
+        actions.add(toolbarAction("Settings", null, AllIcons.General.Settings, this::isIdle, this::openSettings));
+        ActionToolbar toolbar = ActionManager.getInstance().createActionToolbar("DigitalStudioAI.Toolbar", actions, true);
+        toolbar.setTargetComponent(this);
+        return toolbar;
+    }
+
+    private static AnAction toolbarAction(String name, String description, Icon icon,
+                                           BooleanSupplier enabled, Runnable run) {
+        return new AnAction(name, description, icon) {
+            @Override
+            public void update(AnActionEvent event) {
+                event.getPresentation().setEnabled(enabled.getAsBoolean());
+            }
+
+            @Override
+            public void actionPerformed(AnActionEvent event) {
+                if (enabled.getAsBoolean()) run.run();
+            }
+        };
+    }
+
+    private String sendDescription(ImprovementMode selected) {
+        if (!selected.changesCode()) return "Display a textual response without modifying the editor.";
+        if (target == null) return "Return code for manual review (no editor target).";
+        return session.openReview ? "Request a replacement and open the diff when ready."
+                : "Request a replacement to open with Review diff.";
+    }
+
+    private JPanel createContextStrip() {
+        JPanel strip = new JPanel(new BorderLayout(8, 0));
+        strip.setBorder(new EmptyBorder(4, 6, 4, 6));
+        JPanel modeControls = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 0));
+        JLabel label = new JLabel("Improvement Mode");
+        label.setLabelFor(mode);
+        modeControls.add(label);
+        modeControls.add(mode);
+        strip.add(modeControls, BorderLayout.WEST);
+        profileSummary.setForeground(JBColor.GRAY);
+        profileSummary.setBorderPainted(false);
+        profileSummary.setContentAreaFilled(false);
+        profileSummary.setHorizontalAlignment(SwingConstants.RIGHT);
+        profileSummary.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        profileSummary.getAccessibleContext().setAccessibleName("Active profile and model settings");
+        profileSummary.addActionListener(event -> openSettings());
+        strip.add(profileSummary, BorderLayout.CENTER);
+        return strip;
+    }
+
+    private JPanel createResponsePane() {
+        JPanel pane = new JPanel(new BorderLayout());
+        JLabel title = new JLabel("Response");
+        title.setBorder(new EmptyBorder(2, 6, 2, 6));
+        title.setLabelFor(response);
+        pane.add(title, BorderLayout.NORTH);
+        pane.add(new JBScrollPane(response), BorderLayout.CENTER);
+        JPanel status = new JPanel(new BorderLayout(8, 0));
+        status.setBorder(new EmptyBorder(2, 6, 2, 6));
+        status.add(timerLabel, BorderLayout.WEST);
+        flags.setForeground(JBColor.GRAY);
+        status.add(flags, BorderLayout.EAST);
+        pane.add(status, BorderLayout.SOUTH);
+        return pane;
+    }
+
+    private boolean hasResponse() {
+        return response.getDocument().getLength() > 0;
+    }
+
+    private void copyResponse() {
+        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(response.getText()), null);
+    }
+
+    private void openHtml() {
+        try {
+            HtmlReviewExporter.open(response.getText());
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this, "Could not open report: " + ex.getMessage());
+        }
+    }
+
+    private void openSettings() {
+        if (!isIdle()) return;
+        SettingsDialog dialog = new SettingsDialog(this, session);
+        settingsDialog = dialog;
+        updateButtons();
+        try {
+            dialog.show();
+        } finally {
+            settingsDialog = null;
+            updateButtons();
+        }
+    }
+
+    private boolean isIdle() {
+        return !requestPending && !session.busy && !reviewingDiff && settingsDialog == null;
+    }
+
+    private boolean canLoadInput() {
+        return !reviewingDiff && settingsDialog == null;
+    }
+
+    static void watchText(JTextComponent field, Runnable change) {
+        field.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent event) { change.run(); }
+            public void removeUpdate(DocumentEvent event) { change.run(); }
+            public void changedUpdate(DocumentEvent event) { change.run(); }
+        });
     }
 
     void setSelection(String text, SelectionTarget newTarget, RequestContext newContext) {
@@ -179,15 +263,17 @@ final class AssistantPanel extends JPanel {
         proposedReplacement = null;
         selection.setText(text == null ? "" : text);
         selection.setCaretPosition(0);
-        updateButtons();
+        int count = text == null ? 0 : text.codePointCount(0, text.length());
+        tabs.setTitleAt(1, count == 0 ? "Code" : "Code (" + count + ")");
+        tabs.setSelectedIndex(0);
         selectionStatus.setText(text == null || text.isEmpty()
                 ? "No text selected."
                 : (target != null ? target.scope.label + ": " + target.name()
                     : newContext == null ? "Selection" : newContext.label())
-                    + " | Characters: " + text.codePointCount(0, text.length()));
+                    + " | " + count + " chars");
         boolean showLanguage = newContext != null && newContext.language != null;
         languageStatus.setVisible(showLanguage);
-        languageStatus.setText(showLanguage ? "Language: " + newContext.language : "");
+        languageStatus.setText(showLanguage ? newContext.language : "");
         selectionStatus.setToolTipText(newContext == null || newContext.path == null
                 ? null : newContext.path);
         response.setText("");
@@ -200,139 +286,98 @@ final class AssistantPanel extends JPanel {
         response.setCaretPosition(0);
     }
 
-    private static void addInputButton(JPanel controls, String label, String tooltip, Runnable action) {
-        JButton button = new JButton(label);
-        button.setToolTipText(tooltip);
-        button.addActionListener(event -> action.run());
-        controls.add(button);
+    static final class ProfileSession {
+        final AssistantSettings settings = AssistantSettings.instance();
+        AssistantSettings.Profile profile;
+        String loadedUrl;
+        String baseUrl;
+        String model;
+        boolean busy;
+        boolean openReview = true;
+        boolean diagnostics;
+        private char[] key = new char[0];
+
+        void setKey(char[] value) {
+            Arrays.fill(key, '\0');
+            key = value;
+        }
+
+        char[] copyKey() {
+            return key.clone();
+        }
+
+        String readKey() {
+            return new String(key).trim();
+        }
     }
 
-    private static void addField(JPanel fields, String name, JComponent input) {
-        JLabel label = new JLabel(name);
-        label.setLabelFor(input);
-        fields.add(label);
-        fields.add(input);
-    }
+    void loadProfile(AssistantSettings.Profile profile) {
+        if (!settings.getState().profiles.contains(profile)) profile = settings.active();
+        session.profile = profile;
+        session.loadedUrl = profile.url;
+        session.baseUrl = profile.url;
+        session.model = profile.model;
+        session.setKey(new char[0]);
+        settings.getState().active = profile.id;
+        proposedReplacement = null;
+        final AssistantSettings.Profile loadedProfile = profile;
+        final String loadedUrl = profile.url;
+        setProfileBusy(true);
+        if (settingsDialog != null) settingsDialog.refreshFields();
+        new SwingWorker<String, Void>() {
+            @Override
+            protected String doInBackground() {
+                return CredentialStore.read(loadedProfile.id, loadedUrl);
+            }
 
-    private void refreshProfiles(AssistantSettings.Profile selected) {
-        loadingProfile=true;
-        profiles.removeAllItems();
-        visibleProfiles.clear();
-        visibleProfiles.addAll(settings.getState().profiles);
-        for(AssistantSettings.Profile p:visibleProfiles) profiles.addItem(p.name);
-        profiles.setSelectedIndex(visibleProfiles.indexOf(selected));
-        loadingProfile=false; loadProfile(selected);
-    }
-    private void loadProfile(AssistantSettings.Profile p) {
-        if (!settings.getState().profiles.contains(p)) { refreshProfiles(settings.active()); return; }
-        profile=p; loadedProfileUrl=p.url; settings.getState().active=p.id;
-        proposedReplacement=null;
-        baseUrl.setText(p.url); model.setText(p.model); apiKey.setText("");
-        final String loadedUrl=p.url;
-        profileBusy=true; updateButtons();
-        new SwingWorker<String,Void>() {
-            protected String doInBackground() { return CredentialStore.read(p.id,loadedUrl); }
+            @Override
             protected void done() {
-                try { if(profile==p && loadedUrl.equals(baseUrl.getText())) apiKey.setText(get()); }
-                catch(Exception e) { showInputMessage("PasswordSafe unavailable. Enter the key for this session."); }
-                finally { profileBusy=false; updateButtons(); }
+                try {
+                    String key = get();
+                    if (session.profile == loadedProfile && loadedUrl.equals(session.baseUrl)
+                            && loadedUrl.equals(loadedProfile.url)
+                            && settings.getState().profiles.contains(loadedProfile)) {
+                        session.setKey(key.toCharArray());
+                        if (settingsDialog != null) settingsDialog.refreshKey();
+                    }
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    showProfileMessage("PasswordSafe unavailable. Enter the key for this session.");
+                } catch (ExecutionException ex) {
+                    showProfileMessage("PasswordSafe unavailable. Enter the key for this session.");
+                } finally {
+                    setProfileBusy(false);
+                }
             }
         }.execute();
     }
-    private void createProfile() {
-        if(requestPending || profileBusy) return;
-        String name=JOptionPane.showInputDialog(this,"Profile name:");
-        if(name==null||name.trim().isEmpty()||requestPending||profileBusy) return;
-        AssistantSettings.Profile p=new AssistantSettings.Profile(); p.name=name.trim();
-        settings.getState().profiles.add(p); refreshProfiles(p);
+
+    boolean profileMatchesStored() {
+        return session.profile != null && settings.getState().profiles.contains(session.profile)
+                && java.util.Objects.equals(session.loadedUrl, session.profile.url);
     }
-    private boolean currentProfileValid() {
-        if(profile!=null && settings.getState().profiles.contains(profile)
-                && java.util.Objects.equals(loadedProfileUrl,profile.url)) return true;
-        refreshProfiles(settings.active());
-        showInputMessage("Profile changed in another window. Reloaded; please retry.");
+
+    boolean currentProfileValid() {
+        if (profileMatchesStored()) return true;
+        loadProfile(settings.active());
+        showProfileMessage("Profile changed in another window. Reloaded; please retry.");
         return false;
     }
-    private void saveProfile() {
-        if(requestPending || profileBusy || !currentProfileValid()) return;
-        final String url=baseUrl.getText().trim(), modelId=model.getText().trim(), key=readKey();
-        try { ChatApi.endpoint(url); } catch(Exception e) { showInputMessage("Invalid API URL."); return; }
-        if(key.contains("\n")||key.contains("\r")) { showInputMessage("Invalid API key."); return; }
-        final AssistantSettings.Profile p=profile;
-        if(!settings.getState().profiles.contains(p)) { refreshProfiles(settings.active()); return; }
-        final String oldUrl=p.url;
-        if(!settings.beginProfileMutation()) { showInputMessage("Another window is updating a profile. Retry when it finishes."); return; }
-        profileBusy=true; updateButtons();
-        new SwingWorker<Boolean,Void>() {
-            protected Boolean doInBackground() {
-                CredentialStore.write(p.id,url,key);
-                if(!oldUrl.equals(url)) {
-                    try { CredentialStore.write(p.id,oldUrl,""); }
-                    catch(RuntimeException e) { return false; }
-                }
-                return true;
-            }
-            protected void done() {
-                try { boolean cleaned=get(); p.url=url; loadedProfileUrl=url; p.model=modelId;
-                    showInputMessage(cleaned?"Profile saved using PasswordSafe policy.":"Profile saved, but old credential cleanup failed. Remove the old entry in the IDE password store."); }
-                catch(Exception e) { showInputMessage("PasswordSafe could not save the key. Profile not saved."); }
-                finally { settings.endProfileMutation(); profileBusy=false; updateButtons(); }
-            }
-        }.execute();
-    }
-    private void deleteProfile() {
-        if(requestPending || profileBusy || !currentProfileValid() || settings.getState().profiles.size()<=1) return;
-        final AssistantSettings.Profile p=profile;
-        if(!settings.getState().profiles.contains(p)) { refreshProfiles(settings.active()); return; }
-        if(JOptionPane.showConfirmDialog(this,"Delete profile "+p.name+" and its stored API key?",
-                "Delete profile",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION) return;
-        if(requestPending || profileBusy || profile!=p || !currentProfileValid()
-                || settings.getState().profiles.size()<=1) return;
-        if(!settings.beginProfileMutation()) { showInputMessage("Another window is updating a profile. Retry when it finishes."); return; }
-        final String oldUrl=p.url;
-        profileBusy=true; updateButtons();
-        new SwingWorker<Void,Void>() {
-            protected Void doInBackground() { CredentialStore.write(p.id,oldUrl,""); return null; }
-            protected void done() {
-                try { get(); }
-                catch(Exception e) {
-                    showInputMessage("Could not remove stored credential. Profile retained.");
-                    profileBusy=false; updateButtons(); return;
-                } finally { settings.endProfileMutation(); }
-                settings.getState().profiles.remove(p);
-                apiKey.setText("");
-                profileBusy=false;
-                refreshProfiles(settings.active());
-                showInputMessage("Profile deleted."); // loadProfile owns profileBusy now.
 
-            }
-        }.execute();
+    void setProfileBusy(boolean busy) {
+        session.busy = busy;
+        updateButtons();
     }
-    private String readKey() {
-        char[] chars=apiKey.getPassword(); try { return new String(chars).trim(); } finally { Arrays.fill(chars,'\0'); }
+
+    int inputRevision() {
+        return inputRevision;
     }
-    private void testConnection() {
-        if(requestPending || profileBusy || !currentProfileValid()) return;
-        final URL endpoint;
-        try { endpoint=ChatApi.endpoint(baseUrl.getText()); } catch(Exception e) { showInputMessage("Invalid API URL."); return; }
-        final String confirmedUrl=baseUrl.getText();
-        final AssistantSettings.Profile confirmedProfile=profile;
-        final String key=readKey();
-        if(key.contains("\n")||key.contains("\r")) { showInputMessage("Invalid API key."); return; }
-        if(!ChatApi.isLoopbackHost(endpoint.getHost()) && JOptionPane.showConfirmDialog(this,"Send API credentials to "+endpoint.getHost()+" for /models?","Confirm",JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION) return;
-        if(profileBusy || requestPending || profile!=confirmedProfile || !currentProfileValid() || !confirmedUrl.equals(baseUrl.getText())) return;
-        final int testRevision=inputRevision;
-        profileBusy=true; updateButtons();
-        new SwingWorker<String,Void>() {
-            protected String doInBackground() throws IOException { return ChatApi.models(endpoint,key); }
-            protected void done() {
-                try { String list=get(); if(testRevision!=inputRevision) return; showInputMessage("Connection successful.\nAvailable models:\n"+list);
-                    if(!list.trim().isEmpty()) { String[] models=list.trim().split("\n"); Object chosen=JOptionPane.showInputDialog(AssistantPanel.this,"Choose model","Available models",JOptionPane.PLAIN_MESSAGE,null,models,models[0]); if(chosen!=null && testRevision==inputRevision) model.setText(chosen.toString()); }
-                } catch(Exception e) { if(testRevision==inputRevision) showInputMessage("Connection test failed: "+(e.getCause()==null?e.getMessage():e.getCause().getMessage())); }
-                finally { profileBusy=false; updateButtons(); }
-            }
-        }.execute();
+
+    private void showProfileMessage(String message) {
+        if (settingsDialog == null) showInputMessage(message);
+        else settingsDialog.showStatus(message);
     }
+
     private static final class HistoryEntry {
         final String label, instruction, code, reply; final RequestContext context; final ImprovementMode mode; final boolean edit;
         HistoryEntry(String label,String instruction,String code,String reply,RequestContext context,ImprovementMode mode,boolean edit) { this.label=label;this.instruction=instruction;this.code=code;this.reply=reply;this.context=context;this.mode=mode;this.edit=edit; }
@@ -372,23 +417,24 @@ final class AssistantPanel extends JPanel {
         response.append("\n\n[Stopped — incomplete response; no replacement available.]");
         updateButtons();
     }
-    private void updateButtons() {
-        boolean idle=!requestPending && !profileBusy && !reviewingDiff;
-        profiles.setEnabled(idle); saveProfile.setEnabled(idle); addProfile.setEnabled(idle); deleteProfile.setEnabled(idle && settings.getState().profiles.size()>1); test.setEnabled(idle);
-        baseUrl.setEnabled(idle); model.setEnabled(idle); apiKey.setEnabled(idle); useRules.setEnabled(idle);
-        stop.setEnabled(requestPending); historyButton.setEnabled(idle); html.setEnabled(!requestPending);
-        mode.setEnabled(idle); diagnostics.setEnabled(idle);
-        ImprovementMode selectedMode=(ImprovementMode) mode.getSelectedItem();
-        openReview.setEnabled(idle && target != null && selectedMode.changesCode());
-        send.setToolTipText(selectedMode.changesCode() ? (target == null ? "Return code for manual review (no editor target)." : "Request a replacement and open the diff when ready.") : "Display a textual response without modifying the editor.");
-        send.setEnabled(idle);
-        preview.setEnabled(idle);
-        review.setEnabled(idle && target != null && proposedReplacement != null);
+    void updateButtons() {
+        boolean idle = isIdle();
+        mode.setEnabled(idle);
+        profileSummary.setEnabled(idle);
+        String modelId = session.model == null ? "" : session.model.trim();
+        String summary = session.profile.name + " • " + (modelId.isEmpty() ? "(no model)" : modelId);
+        profileSummary.setText(summary);
+        profileSummary.setToolTipText("Settings — " + summary);
+        boolean rules = settings.getState().rules;
+        flags.setText((rules ? "Rules: ON" : "") + (rules && session.diagnostics ? "  |  " : "")
+                + (session.diagnostics ? "Diag: ON" : ""));
+        if (settingsDialog != null) settingsDialog.updateControls();
+        ActivityTracker.getInstance().inc();
     }
 
     private void reviewReplacement() {
         if (requestPending || reviewingDiff || target == null || proposedReplacement == null) return;
-        try (RequestDiagnostics diag = RequestDiagnostics.openSafe(replacementDiagnostics || diagnostics.isSelected())) {
+        try (RequestDiagnostics diag = RequestDiagnostics.openSafe(replacementDiagnostics || session.diagnostics)) {
             diag.event("plugin.version=0.8.7 request.id=" + replacementRequestId + " phase=manual_review");
             reviewReplacement(diag);
         }
@@ -439,13 +485,13 @@ final class AssistantPanel extends JPanel {
     }
 
     private void sendRequest() {
-        if(requestPending || reviewingDiff || profileBusy || !currentProfileValid()) return;
+        if(!isIdle() || !currentProfileValid()) return;
         String customInstruction = prompt.getText().trim();
         ImprovementMode selectedMode = (ImprovementMode) mode.getSelectedItem();
         boolean edit = selectedMode != ImprovementMode.CHAT;
         String instruction = selectedMode.instruction(customInstruction, target);
         String selectedText = selection.getText();
-        String modelId = model.getText().trim();
+        String modelId = session.model.trim();
         SelectionTarget requestTarget = target;
         boolean changingCode = selectedMode.changesCode();
         boolean reviewableEdit = changingCode && requestTarget != null;
@@ -470,18 +516,18 @@ final class AssistantPanel extends JPanel {
 
         final URL url;
         try {
-            url = ChatApi.endpoint(baseUrl.getText());
+            url = ChatApi.endpoint(session.baseUrl);
         } catch (MalformedURLException exception) {
             response.setText("Enter a valid HTTPS base URL or a local HTTP URL.");
             return;
         }
-        final boolean includeRules=useRules.isSelected();
+        final boolean includeRules=settings.getState().rules;
         final int confirmedRevision=inputRevision;
-        final String confirmedUrl=baseUrl.getText();
-        final AssistantSettings.Profile confirmedProfile=profile;
-        final String key=readKey();
+        final String confirmedUrl=session.baseUrl;
+        final AssistantSettings.Profile confirmedProfile=session.profile;
+        final String key=session.readKey();
        
-        final boolean captureDiagnostics=diagnostics.isSelected();
+        final boolean captureDiagnostics=session.diagnostics;
         final RequestContext capturedContext=requestContext;
         final String contextualInstruction=withEditorContext(instruction);
         boolean local = ChatApi.isLoopbackHost(url.getHost());
@@ -497,8 +543,9 @@ final class AssistantPanel extends JPanel {
             return;
         }
 
-        if(inputRevision!=confirmedRevision || requestPending || profileBusy || profile!=confirmedProfile
-                || !currentProfileValid() || !confirmedUrl.equals(baseUrl.getText())
+        if(inputRevision!=confirmedRevision || !isIdle() || session.profile!=confirmedProfile
+                || !currentProfileValid() || !confirmedUrl.equals(session.baseUrl)
+                || !modelId.equals(session.model.trim()) || !key.equals(session.readKey())
                 || mode.getSelectedItem()!=selectedMode || !customInstruction.equals(prompt.getText().trim())) return;
         if (key.indexOf('\r') >= 0 || key.indexOf('\n') >= 0) {
             response.setText("Enter the API key on one line.");
@@ -607,7 +654,7 @@ final class AssistantPanel extends JPanel {
                     updateButtons();
                     try {
                         if (reviewableEdit && proposedReplacement != null && inputRevision==requestRevision) {
-                            if (openReview.isSelected()) reviewReplacement(diag);
+                            if (session.openReview) reviewReplacement(diag);
                             else diag.event("diff.open.skipped=auto_open_disabled");
                         }
                     } finally { diag.event("workflow.end=true"); diag.close(); }
@@ -628,13 +675,13 @@ final class AssistantPanel extends JPanel {
     }
 
     private void showPreview() {
-        if(requestPending || profileBusy || reviewingDiff) return;
+        if(!isIdle()) return;
         String instruction = prompt.getText().trim();
         ImprovementMode selectedMode = (ImprovementMode) mode.getSelectedItem();
         instruction = selectedMode.instruction(instruction, target);
         String text = selection.getText();
         final String contextualInstruction=withEditorContext(instruction);
-        final boolean includeRules=useRules.isSelected();
+        final boolean includeRules=settings.getState().rules;
         final int revision=inputRevision;
         final RequestControl control=new RequestControl();
         running=control; requestPending=true; proposedReplacement=null; requestStarted=0;
@@ -655,17 +702,6 @@ final class AssistantPanel extends JPanel {
             }
         };
         worker.execute();
-    }
-
-    private static JPanel textSection(String title, JTextArea area) {
-        JPanel section = new JPanel(new BorderLayout(0, 4));
-        JLabel label = new JLabel(title);
-        label.setLabelFor(area);
-        section.add(label, BorderLayout.NORTH);
-        JScrollPane scroll = new JScrollPane(area);
-        scroll.setMinimumSize(new Dimension(100, 50));
-        section.add(scroll, BorderLayout.CENTER);
-        return section;
     }
 
     private static JTextArea createTextArea(boolean editable, int rows) {
