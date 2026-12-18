@@ -1,7 +1,7 @@
 <idea-plugin url="https://github.com/SeyyedRezaTehrani">
   <id>digitalstudio.ai.selection.probe</id>
   <name>DigitalStudio AI</name>
-  <version>0.8.3</version>
+  <version>0.8.5</version>
   <vendor email="rezatehrani72@gmail.com" url="https://github.com/SeyyedRezaTehrani">Reza Tehrani</vendor>
 
   <description><![CDATA[
@@ -36,6 +36,8 @@
   ]]></description>
 
   <change-notes><![CDATA[
+    <h4>0.8.5 Streaming Compatibility</h4><ul><li>Accept empty repeated terminal metadata while rejecting additional generated content and conflicting finish reasons.</li></ul>
+    <h4>0.8.4 Diagnostics</h4><ul><li>Bounded head and rolling tail retention for long SSE requests.</li></ul>
     <h4>0.8.3 Diagnostics</h4><ul><li>Opt-in structural SSE logging; no raw code or credentials. Strict parser retained for diagnosis.</li></ul>
     <h4>0.8.2</h4>
     <ul>
