@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0"
-title DigitalStudio AI 0.8.2 - Build JAR
+title DigitalStudio AI 0.8.3 - Build JAR
 set "DS_HOME=D:\DigitalStudio"
 if not "%~1"=="" set "DS_HOME=%~1"
 if not exist "%~dp0Build-Assistant.ps1" (
