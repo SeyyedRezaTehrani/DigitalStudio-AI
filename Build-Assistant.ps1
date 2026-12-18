@@ -35,7 +35,7 @@ try {
         $cp = "$classes;$libCp"
         & $compiler '--release' '8' '-encoding' 'UTF-8' '-classpath' $cp '-d' $testClasses @tests
         if ($LASTEXITCODE -ne 0) { throw 'Regression test compilation failed.' }
-        foreach ($test in @('CoreRegression', 'ProtocolRegression')) {
+        foreach ($test in @('CoreRegression', 'ProtocolRegression', 'DiagnosticRetentionTest')) {
             & $javaTool '-Djava.awt.headless=true' '-classpath' "$testClasses;$cp" "digitalstudio.ai.$test"
             if ($LASTEXITCODE -ne 0) { throw "Regression test failed: $test" }
         }
