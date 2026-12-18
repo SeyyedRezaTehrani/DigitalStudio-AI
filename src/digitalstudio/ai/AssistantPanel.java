@@ -3,6 +3,7 @@ package digitalstudio.ai;
 import com.intellij.icons.AllIcons;
 import com.intellij.ide.ActivityTracker;
 import com.intellij.openapi.actionSystem.*;
+import com.intellij.openapi.actionSystem.ex.ComboBoxAction;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.SimpleToolWindowPanel;
 import com.intellij.ui.JBColor;
@@ -50,6 +51,8 @@ final class AssistantPanel extends SimpleToolWindowPanel {
     private final AssistantSettings settings = session.settings;
     private final JBTabbedPane tabs = new JBTabbedPane();
     private final JButton profileSummary = new JButton();
+    private final JButton copyButton = responseButton("Copy", this::copyResponse);
+    private final JButton htmlButton = responseButton("HTML", this::openHtml);
     private final JLabel flags = new JLabel();
     private SettingsDialog settingsDialog;
     private final JLabel timerLabel = new JLabel();
@@ -105,7 +108,7 @@ final class AssistantPanel extends SimpleToolWindowPanel {
             }
             updateButtons();
         });
-        watchText(response, () -> ActivityTracker.getInstance().inc());
+        watchText(response, this::updateResponseButtons);
         loadProfile(settings.active());
     }
 
@@ -126,31 +129,49 @@ final class AssistantPanel extends SimpleToolWindowPanel {
         });
         actions.add(toolbarAction("Stop", null, AllIcons.Actions.Suspend,
                 () -> requestPending, this::cancelRequest));
-        actions.add(toolbarAction("Preview (offline)", null, AllIcons.Actions.Preview,
-                this::isIdle, this::showPreview));
         actions.add(toolbarAction("Review diff", null, AllIcons.Actions.Diff,
                 () -> isIdle() && target != null && proposedReplacement != null, this::reviewReplacement));
-        if (project != null) {
-            PanelFileInput input = new PanelFileInput(project, this);
-            actions.add(Separator.getInstance());
-            actions.add(toolbarAction("Load open tab", "Load the open file. Web editors use the saved copy.",
-                    AllIcons.Actions.Refresh, this::canLoadInput, input::openTab));
-            actions.add(toolbarAction("Choose file…", "Choose a local text file.",
-                    AllIcons.Actions.Menu_open, this::canLoadInput, input::chooseFile));
-            actions.add(toolbarAction("Paste code", "Load code you copied from the editor.",
-                    AllIcons.Actions.Menu_paste, this::canLoadInput, input::pasteCode));
-        }
+        actions.add(Separator.getInstance());
+        actions.add(createLoadAction());
         actions.add(Separator.getInstance());
         actions.add(toolbarAction("History", null, AllIcons.Vcs.History, this::isIdle, this::showHistory));
-        actions.add(toolbarAction("Copy response", null, AllIcons.Actions.Copy,
-                this::hasResponse, this::copyResponse));
-        actions.add(toolbarAction("Open in Browser (HTML)", null, AllIcons.General.Web,
-                () -> !requestPending && hasResponse(), this::openHtml));
-        actions.add(Separator.getInstance());
         actions.add(toolbarAction("Settings", null, AllIcons.General.Settings, this::isIdle, this::openSettings));
         ActionToolbar toolbar = ActionManager.getInstance().createActionToolbar("DigitalStudioAI.Toolbar", actions, true);
         toolbar.setTargetComponent(this);
         return toolbar;
+    }
+
+    private ComboBoxAction createLoadAction() {
+        DefaultActionGroup items = new DefaultActionGroup();
+        if (project != null) {
+            PanelFileInput input = new PanelFileInput(project, this);
+            items.add(toolbarAction("Load Open Tab", "Web editors use the saved copy.",
+                    null, this::canLoadInput, input::openTab));
+            items.add(toolbarAction("Choose File…", "Choose a local text file.",
+                    null, this::canLoadInput, input::chooseFile));
+            items.add(toolbarAction("Paste Code", "Load code you copied from the editor.",
+                    null, this::canLoadInput, input::pasteCode));
+            items.add(Separator.getInstance());
+        }
+        items.add(toolbarAction("Preview Prompt (Offline)", null, null, this::isIdle, this::showPreview));
+        ComboBoxAction load = new ComboBoxAction() {
+            @Override
+            public void update(AnActionEvent event) {
+                event.getPresentation().setEnabled(isIdle() || (project != null && canLoadInput()));
+            }
+
+            @Override
+            protected boolean shouldShowDisabledActions() {
+                return true;
+            }
+
+            @Override
+            protected DefaultActionGroup createPopupActionGroup(JComponent button) {
+                return items;
+            }
+        };
+        load.getTemplatePresentation().setText("Load");
+        return load;
     }
 
     private static AnAction toolbarAction(String name, String description, Icon icon,
@@ -200,7 +221,13 @@ final class AssistantPanel extends SimpleToolWindowPanel {
         JLabel title = new JLabel("Response");
         title.setBorder(new EmptyBorder(2, 6, 2, 6));
         title.setLabelFor(response);
-        pane.add(title, BorderLayout.NORTH);
+        JPanel header = new JPanel(new BorderLayout());
+        header.add(title, BorderLayout.WEST);
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 4, 0));
+        buttons.add(copyButton);
+        buttons.add(htmlButton);
+        header.add(buttons, BorderLayout.EAST);
+        pane.add(header, BorderLayout.NORTH);
         pane.add(new JBScrollPane(response), BorderLayout.CENTER);
         JPanel status = new JPanel(new BorderLayout(8, 0));
         status.setBorder(new EmptyBorder(2, 6, 2, 6));
@@ -209,6 +236,22 @@ final class AssistantPanel extends SimpleToolWindowPanel {
         status.add(flags, BorderLayout.EAST);
         pane.add(status, BorderLayout.SOUTH);
         return pane;
+    }
+
+    private static JButton responseButton(String label, Runnable action) {
+        JButton button = new JButton(label);
+        button.setMargin(new java.awt.Insets(2, 6, 2, 6));
+        button.setBorderPainted(false);
+        button.setContentAreaFilled(false);
+        button.setEnabled(false);
+        button.addActionListener(event -> action.run());
+        return button;
+    }
+
+    private void updateResponseButtons() {
+        boolean available = hasResponse();
+        copyButton.setEnabled(available);
+        htmlButton.setEnabled(available && !requestPending);
     }
 
     private boolean hasResponse() {
@@ -418,6 +461,7 @@ final class AssistantPanel extends SimpleToolWindowPanel {
         updateButtons();
     }
     void updateButtons() {
+        updateResponseButtons();
         boolean idle = isIdle();
         mode.setEnabled(idle);
         profileSummary.setEnabled(idle);
