@@ -14,7 +14,8 @@ enum ImprovementMode {
             + "arithmetic and boundaries. Preserve unrelated behavior. Leave uncertain cases unchanged."),
     REVIEW("Code Review", "Review correctness, edge cases, maintainability and performance. Report findings in "
             + "severity order with code references, failure examples, suggested fixes and tests. Distinguish "
-            + "assumptions from proven bugs. Return prose only. Use Persian unless another language is requested.");
+            + "assumptions from proven bugs. Return prose only. Use Persian unless another language is requested."),
+    CHAT("Chat / Ask AI", "Answer the user’s question. Do not propose an automatic editor replacement.");
 
     private final String label;
     private final String task;
@@ -29,7 +30,12 @@ enum ImprovementMode {
         return label;
     }
 
+    boolean changesCode() { return this != REVIEW && this != CHAT; }
+
+    boolean requiresCode() { return this != CHAT; }
+
     String instruction(String custom, SelectionTarget target) {
+        if (this == CHAT) return custom;
         StringBuilder prompt = new StringBuilder("Improvement mode: ").append(label).append("\n").append(task);
         prompt.append("\nPreserve business rules, public interfaces, logging, service contracts and output types. "
                 + "Never invent defaults for missing data or silently change thresholds, rounding or error handling.");
