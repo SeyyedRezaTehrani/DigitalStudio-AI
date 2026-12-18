@@ -41,6 +41,7 @@ final class AssistantPanel extends JPanel {
     private AssistantSettings.Profile profile;
     private String loadedProfileUrl;
     private final JComboBox<String> profiles = new JComboBox<>();
+    private final JCheckBox diagnostics = new JCheckBox("SSE diagnostics (no code or keys)");
     private final JCheckBox streaming = new JCheckBox("Streaming", true);
     private final JCheckBox useRules = new JCheckBox("Use Project Rules");
     private final JButton stop = new JButton("Stop");
@@ -90,6 +91,15 @@ final class AssistantPanel extends JPanel {
         profileControls.add(addProfile); profileControls.add(deleteProfile); profileControls.add(saveProfile); profileControls.add(test);
         fields.add(profileControls);
         fields.add(streaming); fields.add(useRules);
+        fields.add(diagnostics);
+        JButton logs = new JButton("Open diagnostics folder");
+        logs.addActionListener(e -> {
+            try {
+                java.nio.file.Files.createDirectories(SseDiagnostics.folder());
+                java.awt.Desktop.getDesktop().open(SseDiagnostics.folder().toFile());
+            } catch (Exception ex) { showInputMessage("Diagnostics folder: " + SseDiagnostics.folder()); }
+        });
+        fields.add(logs);
         useRules.setSelected(settings.getState().rules);
         useRules.addActionListener(e -> settings.getState().rules=useRules.isSelected());
         profiles.addActionListener(e -> { if(!loadingProfile && profiles.getSelectedIndex()>=0) loadProfile(visibleProfiles.get(profiles.getSelectedIndex())); });
@@ -366,7 +376,7 @@ final class AssistantPanel extends JPanel {
         profiles.setEnabled(idle); saveProfile.setEnabled(idle); addProfile.setEnabled(idle); deleteProfile.setEnabled(idle && settings.getState().profiles.size()>1); test.setEnabled(idle);
         baseUrl.setEnabled(idle); model.setEnabled(idle); apiKey.setEnabled(idle); streaming.setEnabled(idle); useRules.setEnabled(idle);
         stop.setEnabled(requestPending); historyButton.setEnabled(idle); html.setEnabled(!requestPending);
-        mode.setEnabled(idle);
+        mode.setEnabled(idle); diagnostics.setEnabled(idle);
         openReview.setEnabled(idle && target != null && mode.getSelectedItem() != ImprovementMode.REVIEW);
         send.setEnabled(idle);
         preview.setEnabled(idle);
@@ -445,6 +455,7 @@ final class AssistantPanel extends JPanel {
         final AssistantSettings.Profile confirmedProfile=profile;
         final String key=readKey();
         final boolean stream=streaming.isSelected();
+        final boolean captureDiagnostics=diagnostics.isSelected();
         final RequestContext capturedContext=requestContext;
         final String contextualInstruction=withEditorContext(instruction);
         boolean local = ChatApi.isLoopbackHost(url.getHost());
@@ -481,7 +492,9 @@ final class AssistantPanel extends JPanel {
             protected ChatResult doInBackground() throws IOException {
                 String rules=includeRules?ProjectRules.read(project):"";
                 control.check();
-                return ChatApi.complete(url, modelId, key, withRules(contextualInstruction,rules), selectedText,stream,control,piece -> { received.append(piece); publish(piece); });
+                try (SseDiagnostics diag = SseDiagnostics.open(captureDiagnostics)) {
+                    return ChatApi.complete(url, modelId, key, withRules(contextualInstruction,rules), selectedText,stream,control,piece -> { received.append(piece); publish(piece); }, diag);
+                }
             }
             @Override protected void process(List<String> chunks) {
                 if(running!=control || inputRevision!=requestRevision || control.cancelled()) return;
