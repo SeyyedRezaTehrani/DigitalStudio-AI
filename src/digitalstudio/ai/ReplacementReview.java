@@ -19,13 +19,16 @@ final class ReplacementReview extends DialogWrapper {
     private final SelectionTarget target;
     private final String replacement;
     private boolean applied;
+    private final RequestDiagnostics diagnostics;
+    boolean wasApplied() { return applied; }
     private final java.util.function.BooleanSupplier stillCurrent;
 
-    ReplacementReview(SelectionTarget target, String replacement, java.util.function.BooleanSupplier stillCurrent) {
+    ReplacementReview(SelectionTarget target, String replacement, java.util.function.BooleanSupplier stillCurrent, RequestDiagnostics diagnostics) {
         super(target.project);
         this.target = target;
         this.replacement = replacement;
         this.stillCurrent = stillCurrent;
+        this.diagnostics = diagnostics;
         setTitle("Review AI Replacement: " + target.name());
         setOKButtonText("Apply replacement");
         diff = DiffManager.getInstance().createRequestPanel(target.project, getDisposable(), null);
@@ -40,6 +43,10 @@ final class ReplacementReview extends DialogWrapper {
         request.putUserData(DiffUserDataKeys.FORCE_READ_ONLY, true);
         diff.setRequest(request);
         init();
+        diff.getComponent().addHierarchyListener(event -> {
+            if ((event.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0
+                    && diff.getComponent().isShowing()) diagnostics.event("diff.open.success=true");
+        });
     }
 
     @Override
@@ -49,6 +56,7 @@ final class ReplacementReview extends DialogWrapper {
 
     @Override
     protected void doOKAction() {
+        diagnostics.event("apply.confirmed=true");
         try {
             CommandProcessor.getInstance().executeCommand(target.commandProject(),
                     () -> ApplicationManager.getApplication().runWriteAction(() -> {
@@ -59,16 +67,19 @@ final class ReplacementReview extends DialogWrapper {
                     }), "Apply DigitalStudio AI Replacement", null, UndoConfirmationPolicy.DEFAULT,
                     target.document);
         } catch (RuntimeException exception) {
+            diagnostics.event("apply.error.type="+exception.getClass().getName());
             Messages.showErrorDialog(target.project,
                     "DigitalStudio could not apply the replacement.", "DigitalStudio AI");
             return;
         }
         if (!applied) {
+            diagnostics.event("apply.success=false reason=stale_or_read_only");
             Messages.showWarningDialog(target.project,
                     "The selected target changed or is read-only. Select the text again and request a new edit.",
                     "DigitalStudio AI");
             return;
         }
+        diagnostics.event("apply.success=true");
         super.doOKAction();
     }
 }
